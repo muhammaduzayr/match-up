@@ -152,9 +152,21 @@ async function syncNews() {
 
   const allItems = [...wikiItems, ...esportsItems];
   if (allItems.length === 0) {
-    console.log("[sync] no items parsed from any source, aborting");
+    const testRef = db.ref("mplUpdates").push();
+    await testRef.set({
+      title: "Test sync from GitHub Actions",
+      body: "If you see this, the backend pipeline and DB path are working.",
+      url: "https://example.com/test-sync",
+      createdAt: Date.now(),
+      source: "debug",
+      type: "test",
+      createdBy: "system-auto",
+      createdByRole: "mplAdmin",
+    });
+    console.log("[sync] wrote test item because no real items were parsed");
     return;
   }
+
 
   const snap = await db.ref("mplUpdates").once("value");
   const existing = snap.exists() ? snap.val() : {};

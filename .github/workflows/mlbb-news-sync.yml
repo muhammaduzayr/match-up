@@ -3,7 +3,7 @@ name: Sync MLBB News
 on:
   schedule:
     - cron: "0 */6 * * *"   # every 6 hours
-  workflow_dispatch:        # allow manual run
+  workflow_dispatch:
 
 jobs:
   sync:
@@ -16,7 +16,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v3
         with:
-          node-version: 18
+          node-version: 20    # 👈 changed from 18 to 20
 
       - name: Install dependencies
         run: |

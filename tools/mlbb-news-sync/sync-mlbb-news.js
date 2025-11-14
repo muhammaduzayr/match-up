@@ -1,10 +1,8 @@
 // tools/mlbb-news-sync/sync-mlbb-news.js
 import admin from "firebase-admin";
 import * as cheerio from "cheerio";
-import admin from "firebase-admin";
-import * as cheerio from "cheerio";
 
-// Polyfill File for runtimes that don't have it (extra safety)
+// ---- Polyfill File (for extra safety) ----
 if (typeof globalThis.File === "undefined") {
   globalThis.File = class File extends Blob {
     constructor(parts, name, options = {}) {
@@ -15,10 +13,7 @@ if (typeof globalThis.File === "undefined") {
   };
 }
 
-
-/**
- * 1. Firebase Admin init
- */
+// ---- 1. Firebase Admin init ----
 if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
   console.error("Missing FIREBASE_SERVICE_ACCOUNT env");
   process.exit(1);
@@ -37,17 +32,16 @@ admin.initializeApp({
 
 const db = admin.database();
 
-/**
- * 2. Fetch patch notes from MLBB Wiki (Fandom)
- *    Source: https://mobile-legends.fandom.com/wiki/Patch_Notes
- */
+// ---- 2. Fetch patch notes from MLBB Wiki ----
 async function fetchWikiPatchNotes() {
   const url = "https://mobile-legends.fandom.com/wiki/Patch_Notes";
   console.log("[sync] fetching patch notes from:", url);
 
-  const res = await fetch(url); // 👈 built-in fetch from Node 18
+  const res = await fetch(url); // Node 20 built-in fetch
   if (!res.ok) {
-    throw new Error(`Failed to fetch wiki patch notes: ${res.status} ${res.statusText}`);
+    throw new Error(
+      `Failed to fetch wiki patch notes: ${res.status} ${res.statusText}`
+    );
   }
 
   const html = await res.text();
@@ -57,7 +51,7 @@ async function fetchWikiPatchNotes() {
   const $content = $(".mw-parser-output");
 
   $content.find("h2 .mw-headline").each((i, el) => {
-    if (items.length >= 5) return; // limit to 5 latest patch notes
+    if (items.length >= 5) return;
 
     const $headline = $(el);
     const title = $headline.text().trim();
@@ -92,17 +86,16 @@ async function fetchWikiPatchNotes() {
   return items;
 }
 
-/**
- * 3. Fetch MLBB news from ONE Esports
- *    Source: https://www.oneesports.gg/mobile-legends/
- */
+// ---- 3. Fetch MLBB news from ONE Esports ----
 async function fetchOneEsportsNews() {
   const url = "https://www.oneesports.gg/mobile-legends/";
   console.log("[sync] fetching news from:", url);
 
-  const res = await fetch(url); // 👈 built-in fetch again
+  const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`Failed to fetch ONE Esports news: ${res.status} ${res.statusText}`);
+    throw new Error(
+      `Failed to fetch ONE Esports news: ${res.status} ${res.statusText}`
+    );
   }
 
   const html = await res.text();
@@ -142,9 +135,7 @@ async function fetchOneEsportsNews() {
   return items;
 }
 
-/**
- * 4. Merge + dedupe + store in RTDB (mplUpdates)
- */
+// ---- 4. Merge + dedupe + push to RTDB ----
 async function syncNews() {
   console.log("[sync] starting MLBB news sync (wiki + oneesports)…");
 

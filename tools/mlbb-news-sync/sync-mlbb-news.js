@@ -2,7 +2,7 @@
 import admin from "firebase-admin";
 import * as cheerio from "cheerio";
 
-// ---- Polyfill File (for extra safety) ----
+// ---- Polyfill File (for extra safety on Node) ----
 if (typeof globalThis.File === "undefined") {
   globalThis.File = class File extends Blob {
     constructor(parts, name, options = {}) {
@@ -32,72 +32,29 @@ admin.initializeApp({
 
 const db = admin.database();
 
-// ---- 2. Fetch patch notes from MLBB Wiki ----
-async function fetchWikiPatchNotes() {
-  const url = "https://mobile-legends.fandom.com/wiki/Patch_Notes";
-  console.log("[sync] fetching patch notes from:", url);
+// ---------------------------------------------------------------------
+// 2. Fetch patch notes from Liquipedia (Mode 2, type = "patch")
+// ---------------------------------------------------------------------
+//
+// NOTE: Liquipedia’s HTML can change. This code aims to:
+//  - Hit a “patch notes” index page
+//  - Grab the first few links that look like patch notes
+//  - Store them in mplUpdates with type: "patch"
+//
+// If you find a better / more specific Liquipedia URL for MLBB patches,
+// just update LIQUIPEDIA_PATCH_URL accordingly and tweak selectors.
+//
+const LIQUIPEDIA_PATCH_URL =
+  "https://liquipedia.net/mobilelegends/Patch_notes";
 
-  const res = await fetch(url); // Node 20 built-in fetch
-  if (!res.ok) {
-    throw new Error(
-      `Failed to fetch wiki patch notes: ${res.status} ${res.statusText}`
-    );
-  }
-
-  const html = await res.text();
-  const $ = cheerio.load(html);
-
-  const items = [];
-  const $content = $(".mw-parser-output");
-
-  $content.find("h2 .mw-headline").each((i, el) => {
-    if (items.length >= 5) return;
-
-    const $headline = $(el);
-    const title = $headline.text().trim();
-    if (!title) return;
-
-    const sectionId = $headline.attr("id");
-    let href = url;
-    if (sectionId) {
-      href = `${url}#${sectionId}`;
-    }
-
-    let body = "";
-    let $p = $headline.parent().next();
-    while ($p.length && !$p.is("p")) {
-      $p = $p.next();
-    }
-    if ($p.length) {
-      body = $p.text().trim();
-    }
-
-    // ⬇️ B-format extras added: category + tags
-    items.push({
-      title,
-      body,
-      url: href,
-      createdAt: Date.now(),
-      source: "mlbb-wiki",
-      type: "patch",
-      category: "patch-notes",
-      tags: ["patch", "patch-notes", "update"],
-    });
-  });
-
-  console.log(`[sync] wiki patch notes parsed: ${items.length}`);
-  return items;
-}
-
-// ---- 3. Fetch MLBB news from ONE Esports ----
-async function fetchOneEsportsNews() {
-  const url = "https://www.oneesports.gg/mobile-legends/";
-  console.log("[sync] fetching news from:", url);
+async function fetchLiquipediaPatchNotes() {
+  const url = LIQUIPEDIA_PATCH_URL;
+  console.log("[sync] fetching patch notes from Liquipedia:", url);
 
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(
-      `Failed to fetch ONE Esports news: ${res.status} ${res.statusText}`
+      `Failed to fetch Liquipedia patch notes: ${res.status} ${res.statusText}`
     );
   }
 
@@ -106,60 +63,138 @@ async function fetchOneEsportsNews() {
 
   const items = [];
 
-  $("article, .card-article, .post-card").each((i, el) => {
-    if (items.length >= 5) return;
+  // We look inside the main content and collect links that *look* like patch pages.
+  // This is intentionally broad so it survives layout changes.
+  const $content = $("#mw-content-text, #bodyContent, .mw-body");
+
+  const seen = new Set();
+
+  $content
+    .find('a[href*="Patch"], a[href*="patch"], a[href*="Update"], a[href*="update"]')
+    .each((i, el) => {
+      if (items.length >= 5) return; // only grab a handful
+
+      const $a = $(el);
+      let title = $a.text().trim();
+      if (!title) return;
+
+      let href = $a.attr("href") || "";
+      if (!href) return;
+
+      // Skip duplicate links
+      const key = title + "|" + href;
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      // Make href absolute
+      if (!href.startsWith("http")) {
+        href = new URL(href, url).toString();
+      }
+
+      // Short generic body – we’re not going deep into each patch page here
+      const body = `Patch notes: ${title}. Open the link for full details.`;
+
+      items.push({
+        title,
+        body,
+        url: href,
+        createdAt: Date.now(),
+        source: "liquipedia",
+        type: "patch",
+      });
+    });
+
+  console.log(`[sync] Liquipedia patch items parsed: ${items.length}`);
+  return items;
+}
+
+// ---------------------------------------------------------------------
+// 3. Fetch MLBB hero/meta news from ONE Esports via RSS (Strategy A)
+// ---------------------------------------------------------------------
+//
+// We treat these as meta/hero-related updates. Everything still lands in
+// `mplUpdates`, but we label them as type: "hero-meta" so the app can
+// filter or style them differently later.
+//
+const ONE_ESPORTS_RSS_URL =
+  "https://www.oneesports.gg/mobile-legends/feed/";
+
+async function fetchOneEsportsHeroNews() {
+  const url = ONE_ESPORTS_RSS_URL;
+  console.log("[sync] fetching ONE Esports RSS from:", url);
+
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(
+      `Failed to fetch ONE Esports RSS: ${res.status} ${res.statusText}`
+    );
+  }
+
+  const xml = await res.text();
+  const $ = cheerio.load(xml, { xmlMode: true });
+
+  const items = [];
+
+  $("channel > item").each((i, el) => {
+    if (items.length >= 8) return; // grab a handful of latest posts
 
     const $el = $(el);
 
     const title =
-      $el.find("h2, h3, .card-title, .post-title").first().text().trim() || "";
-
+      $el.find("title").first().text().trim().replace(/\s+/g, " ") || "";
     let body =
-      $el.find("p, .card-excerpt, .post-excerpt").first().text().trim() || "";
+      $el.find("description").first().text().trim().replace(/\s+/g, " ") || "";
+    const link = $el.find("link").first().text().trim();
 
-    let href = $el.find("a").first().attr("href") || "";
-    if (href && !href.startsWith("http")) {
-      href = "https://www.oneesports.gg" + href;
+    if (!title || !link) return;
+
+    // Shorten the body a bit
+    if (body.length > 260) {
+      body = body.slice(0, 257) + "...";
     }
 
-    if (!title || !href) return;
+    const pubDate = $el.find("pubDate").first().text().trim();
+    const createdAt = pubDate ? Date.parse(pubDate) || Date.now() : Date.now();
 
-    // ⬇️ B-format extras added: category + tags
     items.push({
       title,
-      body,
-      url: href,
-      createdAt: Date.now(),
+      body: body || "Hero/meta update from ONE Esports.",
+      url: link,
+      createdAt,
       source: "one-esports",
-      type: "news", // keep existing logic
-      category: "hero-meta",
-      tags: ["hero", "meta", "analysis"],
+      // IMPORTANT: we mark these as hero/meta so you can
+      // show them in the “hero meta” section in-app later.
+      type: "hero-meta",
     });
   });
 
-  console.log(`[sync] ONE Esports news parsed: ${items.length}`);
+  console.log(`[sync] ONE Esports RSS items parsed: ${items.length}`);
   return items;
 }
 
-// ---- 4. Merge + dedupe + push to RTDB ----
+// ---------------------------------------------------------------------
+// 4. Merge + dedupe + push to RTDB (Mode 2 aggregator)
+// ---------------------------------------------------------------------
 async function syncNews() {
-  console.log("[sync] starting MLBB news sync (wiki + oneesports)…");
+  console.log(
+    "[sync] starting MLBB news sync (Liquipedia patch notes + ONE Esports RSS)…"
+  );
 
-  const [wikiItems, esportsItems] = await Promise.all([
-    fetchWikiPatchNotes().catch((err) => {
-      console.error("[sync] wiki fetch error:", err.message);
+  const [patchItems, heroNewsItems] = await Promise.all([
+    fetchLiquipediaPatchNotes().catch((err) => {
+      console.error("[sync] Liquipedia fetch error:", err.message);
       return [];
     }),
-    fetchOneEsportsNews().catch((err) => {
-      console.error("[sync] oneesports fetch error:", err.message);
+    fetchOneEsportsHeroNews().catch((err) => {
+      console.error("[sync] ONE Esports fetch error:", err.message);
       return [];
     }),
   ]);
 
-  const allItems = [...wikiItems, ...esportsItems];
+  const allItems = [...patchItems, ...heroNewsItems];
 
-  // If nothing parsed, still write a simple test item
   if (allItems.length === 0) {
+    // Nothing parsed – keep the old safety behaviour: write a single test item
     const testRef = db.ref("mplUpdates").push();
     await testRef.set({
       title: "Test sync from GitHub Actions",
@@ -168,8 +203,6 @@ async function syncNews() {
       createdAt: Date.now(),
       source: "debug",
       type: "test",
-      category: "debug",
-      tags: ["debug"],
       createdBy: "system-auto",
       createdByRole: "mplAdmin",
     });
@@ -177,6 +210,7 @@ async function syncNews() {
     return;
   }
 
+  // Deduplicate by URL so we don’t spam MPL updates with the same link
   const snap = await db.ref("mplUpdates").once("value");
   const existing = snap.exists() ? snap.val() : {};
   const existingUrls = new Set(
@@ -200,10 +234,7 @@ async function syncNews() {
       url: item.url,
       createdAt: item.createdAt,
       source: item.source,
-      type: item.type,
-      // ⬇️ new B-format fields copied through
-      category: item.category || null,
-      tags: item.tags || [],
+      type: item.type, // "patch" or "hero-meta"
       createdBy: "system-auto",
       createdByRole: "mplAdmin",
     };

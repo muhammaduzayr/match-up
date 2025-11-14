@@ -1,0 +1,19 @@
+{
+  "name": "ml-rank-server",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "body-parser": "^2.2.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "multer": "^2.0.2",
+    "openai": "^6.8.1",
+    "sharp": "^0.33.5",
+    "tesseract.js": "^6.0.1"
+  }
+}

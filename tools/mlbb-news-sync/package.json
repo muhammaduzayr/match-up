@@ -1,0 +1,14 @@
+{
+  "name": "mlbb-news-sync",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "sync-mlbb-news.js",
+  "scripts": {
+    "sync": "node sync-mlbb-news.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0",
+    "cheerio": "^1.0.0-rc.12",
+    "node-fetch": "^3.3.2"
+  }
+}

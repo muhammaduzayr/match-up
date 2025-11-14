@@ -32,7 +32,7 @@ admin.initializeApp({
 
 const db = admin.database();
 
-// ---- 2. Fetch patch notes from MLBB Wiki ----
+// ---- 2. Fetch patch notes from MLBB Wiki (type: 'patch') ----
 async function fetchWikiPatchNotes() {
   const url = "https://mobile-legends.fandom.com/wiki/Patch_Notes";
   console.log("[sync] fetching patch notes from:", url);
@@ -78,7 +78,7 @@ async function fetchWikiPatchNotes() {
       url: href,
       createdAt: Date.now(),
       source: "mlbb-wiki",
-      type: "patch",
+      type: "patch", // 👈 patch-notes category
     });
   });
 
@@ -86,7 +86,7 @@ async function fetchWikiPatchNotes() {
   return items;
 }
 
-// ---- 3. Fetch MLBB news from ONE Esports ----
+// ---- 3. Fetch MLBB hero/meta news from ONE Esports (type: 'hero-meta') ----
 async function fetchOneEsportsNews() {
   const url = "https://www.oneesports.gg/mobile-legends/";
   console.log("[sync] fetching news from:", url);
@@ -121,13 +121,21 @@ async function fetchOneEsportsNews() {
 
     if (!title || !href) return;
 
+    // 🔥 Only keep articles that look like hero/meta content
+    const heroMetaRegex =
+      /meta|hero|tier list|best .*hero|strongest .*hero|buffed|nerfed/i;
+    if (!heroMetaRegex.test(title) && !heroMetaRegex.test(body)) {
+      // skip generic news, roster moves, etc.
+      return;
+    }
+
     items.push({
       title,
       body,
       url: href,
       createdAt: Date.now(),
       source: "one-esports",
-      type: "news",
+      type: "hero-meta", // 👈 hero/meta category
     });
   });
 
@@ -167,7 +175,6 @@ async function syncNews() {
     return;
   }
 
-
   const snap = await db.ref("mplUpdates").once("value");
   const existing = snap.exists() ? snap.val() : {};
   const existingUrls = new Set(
@@ -191,7 +198,7 @@ async function syncNews() {
       url: item.url,
       createdAt: item.createdAt,
       source: item.source,
-      type: item.type,
+      type: item.type, // 'patch' | 'hero-meta' | 'test'
       createdBy: "system-auto",
       createdByRole: "mplAdmin",
     };

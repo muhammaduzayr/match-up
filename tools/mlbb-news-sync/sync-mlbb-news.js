@@ -1,6 +1,20 @@
 // tools/mlbb-news-sync/sync-mlbb-news.js
 import admin from "firebase-admin";
 import * as cheerio from "cheerio";
+import admin from "firebase-admin";
+import * as cheerio from "cheerio";
+
+// Polyfill File for runtimes that don't have it (extra safety)
+if (typeof globalThis.File === "undefined") {
+  globalThis.File = class File extends Blob {
+    constructor(parts, name, options = {}) {
+      super(parts, options);
+      this.name = name;
+      this.lastModified = options.lastModified || Date.now();
+    }
+  };
+}
+
 
 /**
  * 1. Firebase Admin init

@@ -105,96 +105,86 @@ async function fetchDotEsportsNews() {
 }
 
 // ---------------------------------------------------------------------
-// 3. MLBB.GG – Hero tier list (homepage “Latest Tier List” preview)
+// 3. MLBB.GG – Hero tier list from /tierlist (using <img alt>)
 // ---------------------------------------------------------------------
+//
+// We load https://mlbb.gg/tierlist and:
+//
+//  - Find elements whose text is exactly "SS", "S", "A", "B", "C", "D"
+//  - For each label, walk up the DOM a few levels to find a container
+//    that has several hero images.
+//  - Inside that container we read img[alt] and treat alt as hero name.
+//
 async function fetchMlbbGgTierList() {
-  const url = "https://mlbb.gg/";
-  console.log("[sync] fetching hero tier list from mlbb.gg homepage:", url);
+  const url = "https://mlbb.gg/tierlist";
+  console.log("[sync] fetching hero tier list from mlbb.gg:", url);
 
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(
-      `Failed to fetch mlbb.gg homepage: ${res.status} ${res.statusText}`
+      `Failed to fetch mlbb.gg tier list: ${res.status} ${res.statusText}`
     );
   }
 
   const html = await res.text();
   const $ = cheerio.load(html);
 
-  // 1) Find the element that contains the text "Latest Tier List"
-  const $base = $("body")
-    .find("*")
-    .filter((_, el) => cleanText($(el).text()).includes("Latest Tier List"))
-    .first();
-
-  if (!$base.length) {
-    console.log("[sync] mlbb.gg: could not locate 'Latest Tier List' element");
-    return [];
-  }
-
-  // 2) Walk up the DOM to get a larger container that also includes the hero names
-  let $section = $base;
-  for (let i = 0; i < 3; i++) {
-    const $parent = $section.parent();
-    if (!$parent.length) break;
-
-    const sectionTextLen = cleanText($section.text()).length;
-    const parentTextLen = cleanText($parent.text()).length;
-
-    // If parent has significantly more text, it's probably the whole block we want
-    if (parentTextLen > sectionTextLen + 50) {
-      $section = $parent;
-    } else {
-      break;
-    }
-  }
-
-  let text = cleanText($section.text());
-
-  // Remove some known junk around the tier list
-  const stopMarkers = ["Hero Statistics", "Latest News"];
-  for (const marker of stopMarkers) {
-    const idx = text.indexOf(marker);
-    if (idx !== -1) {
-      text = text.slice(0, idx);
-      break;
-    }
-  }
-
-  text = text
-    .replace(/View Full Tier List/gi, "")
-    .replace(/Next update in:/gi, "")
-    .replace(/\?/g, " ");
-
-  const tokens = text.split(/\s+/).filter(Boolean);
-
-  const tierLabels = new Set(["SS", "S", "A", "B", "C", "D"]);
+  const tierLabels = ["SS", "S", "A", "B", "C", "D"];
   const tiers = {};
-  let currentTier = null;
 
-  for (const token of tokens) {
-    if (tierLabels.has(token)) {
-      currentTier = token;
-      if (!tiers[currentTier]) tiers[currentTier] = [];
+  // helper: given a node that contains the tier label text, walk up to
+  // find a parent containing multiple hero images
+  function findTierContainer($labelEl) {
+    let $node = $labelEl;
+    for (let depth = 0; depth < 5; depth++) {
+      const $parent = $node.parent();
+      if (!$parent.length) break;
+
+      const imgCount = $parent.find("img[alt]").length;
+      if (imgCount >= 3) {
+        return $parent;
+      }
+      $node = $parent;
+    }
+    return null;
+  }
+
+  for (const label of tierLabels) {
+    // Find elements whose text is exactly the label ("SS", "S", ...)
+    const $candidates = $("*").filter((_, el) => {
+      const txt = cleanText($(el).text());
+      return txt === label;
+    });
+
+    if (!$candidates.length) {
+      console.log(`[sync] mlbb.gg: no explicit header found for tier ${label}`);
       continue;
     }
 
-    if (!currentTier) continue;
+    let heroes = new Set();
 
-    // Skip obvious non-hero words
-    if (
-      ["Latest", "Tier", "List", "Next", "update", "in", "View", "Full"].includes(
-        token
-      )
-    ) {
-      continue;
-    }
+    $candidates.each((_, el) => {
+      const $el = $(el);
+      const $container = findTierContainer($el);
+      if (!$container) return;
 
-    // Hero-like tokens: start with capital, letters / ' / -
-    if (!/^[A-Z][a-zA-Z'.-]*$/.test(token)) continue;
+      $container.find("img[alt]").each((__, img) => {
+        const altRaw = $(img).attr("alt") || "";
+        const alt = cleanText(altRaw);
+        if (!alt) return;
 
-    if (!tiers[currentTier].includes(token)) {
-      tiers[currentTier].push(token);
+        // alt might be "Aamon", or "Aamon Icon" etc.
+        // take first word that looks like a hero name
+        const parts = alt.split(/\s+/);
+        const maybeName = parts[0];
+        if (/^[A-Z][a-zA-Z'.-]*$/.test(maybeName)) {
+          heroes.add(maybeName);
+        }
+      });
+    });
+
+    if (heroes.size > 0) {
+      tiers[label] = Array.from(heroes);
     }
   }
 
@@ -204,7 +194,7 @@ async function fetchMlbbGgTierList() {
     return [];
   }
 
-  // Build short body text
+  // Build a compact body text for the card
   const summaryParts = [];
   for (const key of tierKeys.sort()) {
     const heroes = tiers[key];
@@ -223,7 +213,7 @@ async function fetchMlbbGgTierList() {
   const item = {
     title: "Hero Tier List (mlbb.gg latest)",
     body,
-    url: "https://mlbb.gg/tierlist",
+    url,
     createdAt: Date.now(),
     source: "mlbb-gg",
     type: "tierlist",

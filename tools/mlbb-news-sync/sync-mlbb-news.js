@@ -37,13 +37,16 @@ function cleanText(str = "") {
   return str.replace(/\s+/g, " ").trim();
 }
 
+// Shared keyword filters so both sources behave consistently
+const HARD_INCLUDE_TOURNAMENT =
+  /\b(mpl|msc|m[1-9]\b|world championship|esports world cup|ewc|playoffs?|regular season|wildcard|grand final|finals?|group stage)\b/i;
+
+const HARD_EXCLUDE_GENERIC =
+  /\b(code|codes|redeem|how to|guide|build|mechanics|change your name|hide history|emotes?|tier list)\b/i;
+
 // ---------------------------------------------------------------------
 // 2. Dot Esports – MPL / tournament news
 // ---------------------------------------------------------------------
-//
-// We only keep articles that look related to MPL / tournaments:
-//   - title or body contains MPL / M-Series / MSC / Championship / tournament
-//
 async function fetchDotEsportsNews() {
   const url = "https://dotesports.com/mobile-legends";
   console.log("[sync] fetching Dot Esports MLBB news from:", url);
@@ -60,42 +63,40 @@ async function fetchDotEsportsNews() {
 
   const items = [];
 
-  $("article").each((i, el) => {
-    // don’t spam, just take recent 8 max
-    if (items.length >= 8) return;
+  // DotEsports doesn't always wrap posts in <article>, so we scan all <a>
+  $("a[href*='/mobile-legends/']").each((i, el) => {
+    if (items.length >= 10) return;
 
-    const $el = $(el);
+    const $a = $(el);
+    let href = $a.attr("href") || "";
+    if (!href) return;
 
-    const title = cleanText(
-      $el.find("h2, h3, .card__title, .c-card__title").first().text()
-    );
-    const body = cleanText(
-      $el.find("p, .card__excerpt, .c-card__excerpt").first().text()
-    );
-
-    let href = $el.find("a").first().attr("href") || "";
-    if (href && !href.startsWith("http")) {
+    if (!href.startsWith("http")) {
       href = new URL(href, url).toString();
     }
 
-    if (!title || !href) return;
+    const title = cleanText($a.text());
+    if (!title) return;
 
-    // Filter for MPL / tournament related content
-    const tournamentRegex =
-      /mpl|tournament|championship|worlds|m-series|msc|playoffs/i;
+    const lowerTitle = title.toLowerCase();
 
-    if (!tournamentRegex.test(title) && !tournamentRegex.test(body)) {
-      // not MPL / tournament related; skip
-      return;
-    }
+    // Throw away obvious “guide / redeem code / how to” stuff
+    if (HARD_EXCLUDE_GENERIC.test(lowerTitle)) return;
+
+    // Only keep MPL / MSC / EWC / Worlds / playoffs style news
+    if (!HARD_INCLUDE_TOURNAMENT.test(title)) return;
+
+    // De-dupe on this page itself
+    if (items.some((it) => it.url === href)) return;
 
     items.push({
       title,
-      body: body || "Tournament update from Dot Esports.",
+      body:
+        "Tournament update from Dot Esports. Open the article for full schedule, results, and standings.",
       url: href,
       createdAt: Date.now() - i * 1000,
       source: "dot-esports",
-      type: "tournament", // mark clearly so app can filter later
+      type: "tournament",
     });
   });
 
@@ -106,18 +107,6 @@ async function fetchDotEsportsNews() {
 // ---------------------------------------------------------------------
 // 3. MLBB.GG – Hero tier list (homepage “Latest Tier List” preview)
 // ---------------------------------------------------------------------
-//
-// NOTE: The /tierlist page itself is rendered client-side (HTML is just
-// “Loading tier list…”), so we can’t see the full grid with fetch+cheerio.
-// Instead we read the “Latest Tier List” block on the homepage, which
-// contains something like:
-//
-//   SS Aamon Angela Cici Gloo ...
-//   S  Estes Saber Obsidia Grock ...
-//
-// We parse that into tiers = { SS: [...], S: [...] } and save as one
-// aggregated “tierlist” item in mplUpdates.
-//
 async function fetchMlbbGgTierList() {
   const url = "https://mlbb.gg/";
   console.log("[sync] fetching hero tier list from mlbb.gg homepage:", url);
@@ -132,36 +121,37 @@ async function fetchMlbbGgTierList() {
   const html = await res.text();
   const $ = cheerio.load(html);
 
-  // Find the section that contains "Latest Tier List"
-  let $section = $("body")
+  // 1) Find the element that contains the text "Latest Tier List"
+  const $base = $("body")
     .find("*")
-    .filter((_, el) => {
-      const txt = cleanText($(el).text());
-      return txt.includes("Latest Tier List");
-    })
+    .filter((_, el) => cleanText($(el).text()).includes("Latest Tier List"))
     .first();
 
-  if (!$section.length) {
-    console.log("[sync] mlbb.gg: could not locate 'Latest Tier List' section");
+  if (!$base.length) {
+    console.log("[sync] mlbb.gg: could not locate 'Latest Tier List' element");
     return [];
   }
 
-  // Get the full text of that section and slice down to just the tier text.
+  // 2) Walk up the DOM to get a larger container that also includes the hero names
+  let $section = $base;
+  for (let i = 0; i < 3; i++) {
+    const $parent = $section.parent();
+    if (!$parent.length) break;
+
+    const sectionTextLen = cleanText($section.text()).length;
+    const parentTextLen = cleanText($parent.text()).length;
+
+    // If parent has significantly more text, it's probably the whole block we want
+    if (parentTextLen > sectionTextLen + 50) {
+      $section = $parent;
+    } else {
+      break;
+    }
+  }
+
   let text = cleanText($section.text());
 
-  // Start at the first "SS" or "S" occurrence (tier headers)
-  let startIdx = text.indexOf("SS ");
-  if (startIdx === -1) {
-    startIdx = text.indexOf("S ");
-  }
-  if (startIdx === -1) {
-    console.log("[sync] mlbb.gg tier parsing: no SS/S header found in section");
-    return [];
-  }
-
-  text = text.slice(startIdx);
-
-  // Stop before the next major block if present
+  // Remove some known junk around the tier list
   const stopMarkers = ["Hero Statistics", "Latest News"];
   for (const marker of stopMarkers) {
     const idx = text.indexOf(marker);
@@ -171,7 +161,6 @@ async function fetchMlbbGgTierList() {
     }
   }
 
-  // Clean extra words that aren't hero names or tier labels
   text = text
     .replace(/View Full Tier List/gi, "")
     .replace(/Next update in:/gi, "")
@@ -192,16 +181,16 @@ async function fetchMlbbGgTierList() {
 
     if (!currentTier) continue;
 
-    // Skip obvious non-hero junk just in case
+    // Skip obvious non-hero words
     if (
-      ["Next", "update", "in", "Latest", "Tier", "List", "View", "Full"].includes(
+      ["Latest", "Tier", "List", "Next", "update", "in", "View", "Full"].includes(
         token
       )
     ) {
       continue;
     }
 
-    // Rough filter: hero-looking tokens (start with capital letter)
+    // Hero-like tokens: start with capital, letters / ' / -
     if (!/^[A-Z][a-zA-Z'.-]*$/.test(token)) continue;
 
     if (!tiers[currentTier].includes(token)) {
@@ -215,7 +204,7 @@ async function fetchMlbbGgTierList() {
     return [];
   }
 
-  // Build a compact body text for the card
+  // Build short body text
   const summaryParts = [];
   for (const key of tierKeys.sort()) {
     const heroes = tiers[key];
@@ -226,6 +215,7 @@ async function fetchMlbbGgTierList() {
         .join(", ")}${heroes.length > 8 ? "…" : ""}`
     );
   }
+
   const body =
     summaryParts.join(" | ") ||
     "Current MLBB hero tier list from mlbb.gg. Open the link for full details.";
@@ -233,7 +223,7 @@ async function fetchMlbbGgTierList() {
   const item = {
     title: "Hero Tier List (mlbb.gg latest)",
     body,
-    url: "https://mlbb.gg/tierlist", // send user to the full interactive list
+    url: "https://mlbb.gg/tierlist",
     createdAt: Date.now(),
     source: "mlbb-gg",
     type: "tierlist",
@@ -246,7 +236,6 @@ async function fetchMlbbGgTierList() {
     )})`
   );
 
-  // we return as an array to match other fetchers
   return [item];
 }
 
@@ -270,7 +259,6 @@ async function syncNews() {
   const allItems = [...dotItems, ...tierItems];
 
   if (allItems.length === 0) {
-    // still keep the safety test item
     const testRef = db.ref("mplUpdates").push();
     await testRef.set({
       title: "Test sync from GitHub Actions",

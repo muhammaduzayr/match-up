@@ -37,12 +37,18 @@ function cleanText(str = "") {
   return str.replace(/\s+/g, " ").trim();
 }
 
+// Shared keyword filters so both sources behave consistently
+const HARD_INCLUDE_TOURNAMENT = /\b(mpl|msc|m[1-9]\b|world championship|esports world cup|ewc|playoffs?|regular season|wildcard|grand final|finals?|group stage)\b/i;
+
+// Things we *don’t* want showing up in your news feed
+const HARD_EXCLUDE_GENERIC = /\b(code|codes|redeem|how to|guide|build|mechanics|change your name|hide history|emotes?|tier list)\b/i;
+
 // ---------------------------------------------------------------------
 // 2. Dot Esports – MPL / tournament news
 // ---------------------------------------------------------------------
 //
-// We only keep articles that look related to MPL / tournaments:
-//   - title or body contains MPL / M-Series / MSC / Championship / tournament
+// We hit the MLBB category page and only keep clearly MPL / tournament
+// articles (MPL, MSC, World Championship, EWC, etc.)
 //
 async function fetchDotEsportsNews() {
   const url = "https://dotesports.com/mobile-legends";
@@ -60,42 +66,42 @@ async function fetchDotEsportsNews() {
 
   const items = [];
 
-  $("article").each((i, el) => {
-    // don’t spam, just take recent 8 max
-    if (items.length >= 8) return;
+  // Strategy:
+  //  - Scan all <a> tags that look like MLBB article links
+  //  - Use text filters to keep only MPL / MSC / WC tournament stuff
+  $("a[href*='/mobile-legends/']").each((i, el) => {
+    if (items.length >= 8) return; // don’t spam, keep it tight
 
-    const $el = $(el);
+    const $a = $(el);
+    let href = $a.attr("href") || "";
+    if (!href) return;
 
-    const title = cleanText(
-      $el.find("h2, h3, .card__title, .c-card__title").first().text()
-    );
-    const body = cleanText(
-      $el.find("p, .card__excerpt, .c-card__excerpt").first().text()
-    );
-
-    let href = $el.find("a").first().attr("href") || "";
-    if (href && !href.startsWith("http")) {
+    // Fully qualify URL if relative
+    if (!href.startsWith("http")) {
       href = new URL(href, url).toString();
     }
 
-    if (!title || !href) return;
+    const title = cleanText($a.text());
+    if (!title) return;
 
-    // Filter for MPL / tournament related content
-    const tournamentRegex =
-      /mpl|tournament|championship|worlds|m-series|msc|playoffs/i;
+    const lowerTitle = title.toLowerCase();
 
-    if (!tournamentRegex.test(title) && !tournamentRegex.test(body)) {
-      // not MPL / tournament related; skip
-      return;
-    }
+    // Hard exclude obvious non-news / guide / codes articles
+    if (HARD_EXCLUDE_GENERIC.test(lowerTitle)) return;
+
+    // Require strong tournament keywords
+    if (!HARD_INCLUDE_TOURNAMENT.test(title)) return;
+
+    // Very small chance of duplicates on the same page, so dedupe by URL
+    if (items.some((it) => it.url === href)) return;
 
     items.push({
       title,
-      body: body || "Tournament update from Dot Esports.",
+      body: "Tournament update from Dot Esports. Open the article for full schedule, results, and standings.",
       url: href,
-      createdAt: Date.now() - i * 1000,
+      createdAt: Date.now() - i * 1000, // just for ordering
       source: "dot-esports",
-      type: "tournament", // mark clearly so app can filter later
+      type: "tournament",
     });
   });
 
@@ -104,127 +110,132 @@ async function fetchDotEsportsNews() {
 }
 
 // ---------------------------------------------------------------------
-// 3. mlbb.io – Hero tier list
+// 3. MLBB.gg – MPL / tournament news
 // ---------------------------------------------------------------------
 //
-// We hit https://mlbb.io/hero-tier and try to extract tier groups.
-// Result is stored as a single aggregated “tierlist” item in mplUpdates.
-//
-async function fetchMlbbIoTierList() {
-  const url = "https://mlbb.io/hero-tier";
-  console.log("[sync] fetching hero tier list from mlbb.io:", url);
+// We use the MLBB.gg homepage “Latest News” section, then follow each
+// /news/{id} link and grab a short summary from the article body.
+// Again, we only keep MPL / tournament-style posts.
+// 
+async function fetchMlbbGgNews() {
+  const url = "https://mlbb.gg/";
+  console.log("[sync] fetching MLBB.gg news from:", url);
 
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(
-      `Failed to fetch mlbb.io tier list: ${res.status} ${res.statusText}`
+      `Failed to fetch MLBB.gg homepage: ${res.status} ${res.statusText}`
     );
   }
 
   const html = await res.text();
   const $ = cheerio.load(html);
 
-  const tiers = {}; // { S: [...heroes], A: [...], ... }
+  const items = [];
 
-  // Strategy:
-  //  - look for headings containing "Tier" (e.g. "S Tier", "A Tier")
-  //  - from that heading, read until next heading
-  //  - collect hero names from links / spans / list items
-  $("h1, h2, h3, h4, h5").each((_, el) => {
-    const title = cleanText($(el).text());
-    const tierMatch = title.match(/^([SABCDE])\s*[- ]?\s*Tier/i);
-    if (!tierMatch) return;
+  // Look for links like /news/173 in the Latest News section
+  $("a[href^='/news/']").each((i, el) => {
+    if (items.length >= 6) return;
 
-    const tierKey = tierMatch[1].toUpperCase(); // "S", "A", ...
+    const $a = $(el);
+    let href = $a.attr("href") || "";
+    if (!href) return;
 
-    const heroes = new Set();
-
-    let $node = $(el).next();
-    while (
-      $node.length &&
-      !$node.is("h1, h2, h3, h4, h5") // stop when next heading
-    ) {
-      // gather any hero-like text from links, spans, list items
-      $node.find("a, span, li").each((__, sub) => {
-        const txt = cleanText($(sub).text());
-        if (!txt) return;
-
-        // basic filter to avoid words like "Tier", "Heroes", etc.
-        if (/tier|hero|list|role|laner|support|tank/i.test(txt)) return;
-
-        // keep words that look like hero names (start with capital)
-        const parts = txt.split(/[,&/]/);
-        for (const part of parts) {
-          const name = part.trim();
-          if (!name) continue;
-          if (!/^[A-Z][a-zA-Z'.\- ]+$/.test(name)) continue;
-          heroes.add(name);
-        }
-      });
-
-      $node = $node.next();
+    if (!href.startsWith("http")) {
+      href = new URL(href, url).toString();
     }
 
-    if (heroes.size > 0) {
-      tiers[tierKey] = Array.from(heroes);
+    const fullText = cleanText($a.text());
+    if (!fullText) return;
+
+    // "Esports News Insight: MPL ID S16 Update ... Added 3 weeks ago Read"
+    // -> strip "Added X ago Read"
+    let title = fullText.split(/Added/i)[0].trim();
+    if (!title) {
+      title = fullText.replace(/Read$/i, "").trim();
     }
+    if (!title) return;
+
+    const lowerTitle = title.toLowerCase();
+
+    // Same hard exclude as Dot Esports
+    if (HARD_EXCLUDE_GENERIC.test(lowerTitle)) return;
+
+    // Only accept clearly tournament-related pieces (MPL / MSC etc.)
+    if (!HARD_INCLUDE_TOURNAMENT.test(title)) return;
+
+    items.push({ href, title });
   });
 
-  const tierKeys = Object.keys(tiers);
-  if (tierKeys.length === 0) {
-    console.log("[sync] mlbb.io tier parsing produced 0 tiers");
-    return [];
-  }
+  // For each candidate news link, open the article and take first 2–3 paragraphs
+  const detailedItems = [];
+  for (let i = 0; i < items.length; i++) {
+    const { href, title } = items[i];
+    let body = "";
 
-  // Build a compact body text for the card
-  const summaryParts = [];
-  for (const key of tierKeys.sort()) {
-    const heroes = tiers[key];
-    if (!heroes || !heroes.length) continue;
-    summaryParts.push(`${key} Tier: ${heroes.slice(0, 8).join(", ")}${heroes.length > 8 ? "…" : ""}`);
-  }
-  const body =
-    summaryParts.join(" | ") ||
-    "Current MLBB hero tier list from mlbb.io. Open the link for full details.";
+    try {
+      const articleRes = await fetch(href);
+      if (!articleRes.ok) {
+        console.warn(
+          "[sync] MLBB.gg article fetch failed:",
+          href,
+          articleRes.status,
+          articleRes.statusText
+        );
+      } else {
+        const articleHtml = await articleRes.text();
+        const $$ = cheerio.load(articleHtml);
 
-  const item = {
-    title: "Hero Tier List (mlbb.io)",
-    body,
-    url,
-    createdAt: Date.now(),
-    source: "mlbb-io",
-    type: "tierlist",
-    tiers,
-  };
+        const paragraphs = [];
+        $$("p").each((_, p) => {
+          const txt = cleanText($$(p).text());
+          if (txt) paragraphs.push(txt);
+        });
+
+        body =
+          paragraphs.slice(0, 3).join(" ") ||
+          "Tournament update from MLBB.gg. Open the article for full details.";
+      }
+    } catch (err) {
+      console.warn("[sync] MLBB.gg article fetch error:", err.message);
+      body =
+        "Tournament update from MLBB.gg. Open the article for full details.";
+    }
+
+    detailedItems.push({
+      title,
+      body,
+      url: href,
+      createdAt: Date.now() - i * 1000,
+      source: "mlbb-gg",
+      type: "tournament",
+    });
+  }
 
   console.log(
-    `[sync] mlbb.io tier list parsed: ${tierKeys.length} tiers (${tierKeys.join(
-      ", "
-    )})`
+    `[sync] MLBB.gg tournament items parsed: ${detailedItems.length}`
   );
-
-  // we return as an array to match other fetchers
-  return [item];
+  return detailedItems;
 }
 
 // ---------------------------------------------------------------------
-// 4. Merge + dedupe + push to RTDB (only Dot Esports + mlbb.io)
+// 4. Merge + dedupe + push to RTDB (Dot Esports + MLBB.gg only)
 // ---------------------------------------------------------------------
 async function syncNews() {
-  console.log("[sync] starting MLBB news sync (Dot Esports + mlbb.io)…");
+  console.log("[sync] starting MLBB news sync (Dot Esports + MLBB.gg)…");
 
-  const [dotItems, tierItems] = await Promise.all([
+  const [dotItems, mlbbGgItems] = await Promise.all([
     fetchDotEsportsNews().catch((err) => {
       console.error("[sync] Dot Esports fetch error:", err.message);
       return [];
     }),
-    fetchMlbbIoTierList().catch((err) => {
-      console.error("[sync] mlbb.io fetch error:", err.message);
+    fetchMlbbGgNews().catch((err) => {
+      console.error("[sync] MLBB.gg fetch error:", err.message);
       return [];
     }),
   ]);
 
-  const allItems = [...dotItems, ...tierItems];
+  const allItems = [...dotItems, ...mlbbGgItems];
 
   if (allItems.length === 0) {
     // still keep the safety test item
@@ -266,9 +277,9 @@ async function syncNews() {
       body: item.body,
       url: item.url,
       createdAt: item.createdAt,
-      source: item.source,   // "dot-esports" | "mlbb-io"
-      type: item.type,       // "tournament" | "tierlist"
-      tiers: item.tiers || null, // only present for mlbb.io tierlist
+      source: item.source, // "dot-esports" | "mlbb-gg"
+      type: item.type, // currently always "tournament" (plus legacy "test")
+      tiers: item.tiers || null, // kept for backward-compat, but will be null
       createdBy: "system-auto",
       createdByRole: "mplAdmin",
     };

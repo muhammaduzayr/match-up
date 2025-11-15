@@ -16,14 +16,17 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v3
         with:
-          node-version: 20    # 👈 changed from 18 to 20
+          node-version: 20
 
-      - name: Install dependencies
+      # 1) install main app deps (puppeteer is here)
+      - name: Install root dependencies
+        run: npm install
+
+      # 2) install deps for the tools/mlbb-news-sync package (firebase-admin, cheerio)
+      - name: Install news-sync dependencies
         run: |
           cd tools/mlbb-news-sync
           npm install
-- name: Install dependencies
-  run: npm install
 
       - name: Run sync script
         env:

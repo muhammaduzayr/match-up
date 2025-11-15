@@ -22,6 +22,8 @@ jobs:
         run: |
           cd tools/mlbb-news-sync
           npm install
+- name: Install dependencies
+  run: npm install
 
       - name: Run sync script
         env:

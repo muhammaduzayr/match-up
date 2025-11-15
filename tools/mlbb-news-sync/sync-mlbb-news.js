@@ -33,7 +33,7 @@ admin.initializeApp({
 
 const db = admin.database();
 
-// Small helper to clean text snippets
+// Helper to clean text
 function cleanText(str = "") {
   return str.replace(/\s+/g, " ").trim();
 }
@@ -80,6 +80,7 @@ async function fetchDotEsportsNews() {
 
     const lowerTitle = title.toLowerCase();
 
+    // filter out guides / codes / random stuff
     if (HARD_EXCLUDE_GENERIC.test(lowerTitle)) return;
     if (!HARD_INCLUDE_TOURNAMENT.test(title)) return;
 
@@ -114,40 +115,35 @@ async function fetchMlbbGgTierList() {
 
   try {
     const page = await browser.newPage();
+
     await page.goto(url, {
       waitUntil: "networkidle0",
       timeout: 60000,
     });
 
-    // Optional: wait for something that clearly belongs to the tierlist
-    // Adjust selector if needed once you inspect the DOM in DevTools
-    await page.waitForTimeout(3000);
+    // Wait for hero images to appear in the DOM
+    await page.waitForSelector("img[alt]", { timeout: 15000 });
 
     const tiers = await page.evaluate(() => {
       const tierLabels = ["SS", "S", "A", "B", "C", "D"];
       const tiers = {};
-
       const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
-
-      function looksLikeHeroName(name) {
-        return /^[A-Z][a-zA-Z'.-]*$/.test(name);
-      }
+      const looksLikeHeroName = (name) =>
+        /^[A-Z][a-zA-Z'.-]*$/.test(name || "");
 
       function collectHeroesFromContainer(container, heroSet) {
+        // from img alt
         const imgs = container.querySelectorAll("img[alt]");
-        if (imgs.length) {
-          imgs.forEach((img) => {
-            const alt = clean(img.getAttribute("alt") || "");
-            if (!alt) return;
-            // "Aamon" or "Aamon Icon" -> take first word
-            const first = alt.split(/\s+/)[0];
-            if (looksLikeHeroName(first)) {
-              heroSet.add(first);
-            }
-          });
-        }
+        imgs.forEach((img) => {
+          const alt = clean(img.getAttribute("alt") || "");
+          if (!alt) return;
+          const first = alt.split(/\s+/)[0]; // "Aamon Icon" -> "Aamon"
+          if (looksLikeHeroName(first)) {
+            heroSet.add(first);
+          }
+        });
 
-        // Also check text labels under avatars, if any
+        // text labels (under portraits)
         const nameNodes = container.querySelectorAll("span, div, p");
         nameNodes.forEach((node) => {
           const txt = clean(node.textContent || "");
@@ -158,7 +154,6 @@ async function fetchMlbbGgTierList() {
         });
       }
 
-      // For each tier label, find elements whose *visible text* is exactly that
       const allEls = Array.from(document.querySelectorAll("*"));
 
       for (const label of tierLabels) {
@@ -172,10 +167,10 @@ async function fetchMlbbGgTierList() {
         for (const el of matches) {
           let node = el;
           for (let depth = 0; depth < 6 && node; depth++) {
-            // Heuristic: this parent has many hero icons/names
             const imgCount = node.querySelectorAll("img[alt]").length;
-            const textLen = clean(node.textContent).length;
+            const textLen = clean(node.textContent || "").length;
 
+            // heuristic: this parent looks like the whole tier block
             if (imgCount >= 4 && textLen > label.length + 20) {
               collectHeroesFromContainer(node, heroSet);
               break;
@@ -230,6 +225,9 @@ async function fetchMlbbGgTierList() {
     };
 
     return [item];
+  } catch (err) {
+    console.error("[sync] mlbb.gg tierlist fetch error inside function:", err);
+    return [];
   } finally {
     await browser.close();
   }
@@ -270,6 +268,7 @@ async function syncNews() {
     return;
   }
 
+  // dedupe by URL
   const snap = await db.ref("mplUpdates").once("value");
   const existing = snap.exists() ? snap.val() : {};
   const existingUrls = new Set(
@@ -292,8 +291,8 @@ async function syncNews() {
       body: item.body,
       url: item.url,
       createdAt: item.createdAt,
-      source: item.source,
-      type: item.type,
+      source: item.source,     // "dot-esports" | "mlbb-gg"
+      type: item.type,         // "tournament" | "tierlist" | "test"
       tiers: item.tiers || null,
       createdBy: "system-auto",
       createdByRole: "mplAdmin",

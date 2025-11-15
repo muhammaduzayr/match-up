@@ -1,6 +1,7 @@
 // tools/mlbb-news-sync/sync-mlbb-news.js
 import admin from "firebase-admin";
 import * as cheerio from "cheerio";
+import puppeteer from "puppeteer";
 
 // ---- Polyfill File (for extra safety on Node 20) ----
 if (typeof globalThis.File === "undefined") {
@@ -37,7 +38,7 @@ function cleanText(str = "") {
   return str.replace(/\s+/g, " ").trim();
 }
 
-// Shared keyword filters so both sources behave consistently
+// Shared keyword filters for Dot Esports
 const HARD_INCLUDE_TOURNAMENT =
   /\b(mpl|msc|m[1-9]\b|world championship|esports world cup|ewc|playoffs?|regular season|wildcard|grand final|finals?|group stage)\b/i;
 
@@ -63,7 +64,6 @@ async function fetchDotEsportsNews() {
 
   const items = [];
 
-  // DotEsports doesn't always wrap posts in <article>, so we scan all <a>
   $("a[href*='/mobile-legends/']").each((i, el) => {
     if (items.length >= 10) return;
 
@@ -80,13 +80,9 @@ async function fetchDotEsportsNews() {
 
     const lowerTitle = title.toLowerCase();
 
-    // Throw away obvious “guide / redeem code / how to” stuff
     if (HARD_EXCLUDE_GENERIC.test(lowerTitle)) return;
-
-    // Only keep MPL / MSC / EWC / Worlds / playoffs style news
     if (!HARD_INCLUDE_TOURNAMENT.test(title)) return;
 
-    // De-dupe on this page itself
     if (items.some((it) => it.url === href)) return;
 
     items.push({
@@ -105,128 +101,138 @@ async function fetchDotEsportsNews() {
 }
 
 // ---------------------------------------------------------------------
-// 3. MLBB.GG – Hero tier list from /tierlist (using <img alt>)
+// 3. MLBB.GG – Hero tier list using Puppeteer (real browser DOM)
 // ---------------------------------------------------------------------
-//
-// We load https://mlbb.gg/tierlist and:
-//
-//  - Find elements whose text is exactly "SS", "S", "A", "B", "C", "D"
-//  - For each label, walk up the DOM a few levels to find a container
-//    that has several hero images.
-//  - Inside that container we read img[alt] and treat alt as hero name.
-//
 async function fetchMlbbGgTierList() {
   const url = "https://mlbb.gg/tierlist";
-  console.log("[sync] fetching hero tier list from mlbb.gg:", url);
+  console.log("[sync] fetching hero tier list from mlbb.gg with Puppeteer:", url);
 
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(
-      `Failed to fetch mlbb.gg tier list: ${res.status} ${res.statusText}`
-    );
-  }
+  const browser = await puppeteer.launch({
+    headless: "new",
+    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  });
 
-  const html = await res.text();
-  const $ = cheerio.load(html);
+  try {
+    const page = await browser.newPage();
+    await page.goto(url, {
+      waitUntil: "networkidle0",
+      timeout: 60000,
+    });
 
-  const tierLabels = ["SS", "S", "A", "B", "C", "D"];
-  const tiers = {};
+    // Optional: wait for something that clearly belongs to the tierlist
+    // Adjust selector if needed once you inspect the DOM in DevTools
+    await page.waitForTimeout(3000);
 
-  // helper: given a node that contains the tier label text, walk up to
-  // find a parent containing multiple hero images
-  function findTierContainer($labelEl) {
-    let $node = $labelEl;
-    for (let depth = 0; depth < 5; depth++) {
-      const $parent = $node.parent();
-      if (!$parent.length) break;
+    const tiers = await page.evaluate(() => {
+      const tierLabels = ["SS", "S", "A", "B", "C", "D"];
+      const tiers = {};
 
-      const imgCount = $parent.find("img[alt]").length;
-      if (imgCount >= 3) {
-        return $parent;
+      const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+
+      function looksLikeHeroName(name) {
+        return /^[A-Z][a-zA-Z'.-]*$/.test(name);
       }
-      $node = $parent;
-    }
-    return null;
-  }
 
-  for (const label of tierLabels) {
-    // Find elements whose text is exactly the label ("SS", "S", ...)
-    const $candidates = $("*").filter((_, el) => {
-      const txt = cleanText($(el).text());
-      return txt === label;
-    });
-
-    if (!$candidates.length) {
-      console.log(`[sync] mlbb.gg: no explicit header found for tier ${label}`);
-      continue;
-    }
-
-    let heroes = new Set();
-
-    $candidates.each((_, el) => {
-      const $el = $(el);
-      const $container = findTierContainer($el);
-      if (!$container) return;
-
-      $container.find("img[alt]").each((__, img) => {
-        const altRaw = $(img).attr("alt") || "";
-        const alt = cleanText(altRaw);
-        if (!alt) return;
-
-        // alt might be "Aamon", or "Aamon Icon" etc.
-        // take first word that looks like a hero name
-        const parts = alt.split(/\s+/);
-        const maybeName = parts[0];
-        if (/^[A-Z][a-zA-Z'.-]*$/.test(maybeName)) {
-          heroes.add(maybeName);
+      function collectHeroesFromContainer(container, heroSet) {
+        const imgs = container.querySelectorAll("img[alt]");
+        if (imgs.length) {
+          imgs.forEach((img) => {
+            const alt = clean(img.getAttribute("alt") || "");
+            if (!alt) return;
+            // "Aamon" or "Aamon Icon" -> take first word
+            const first = alt.split(/\s+/)[0];
+            if (looksLikeHeroName(first)) {
+              heroSet.add(first);
+            }
+          });
         }
-      });
+
+        // Also check text labels under avatars, if any
+        const nameNodes = container.querySelectorAll("span, div, p");
+        nameNodes.forEach((node) => {
+          const txt = clean(node.textContent || "");
+          if (!txt) return;
+          if (looksLikeHeroName(txt)) {
+            heroSet.add(txt);
+          }
+        });
+      }
+
+      // For each tier label, find elements whose *visible text* is exactly that
+      const allEls = Array.from(document.querySelectorAll("*"));
+
+      for (const label of tierLabels) {
+        const matches = allEls.filter(
+          (el) => clean(el.textContent) === label
+        );
+        if (!matches.length) continue;
+
+        const heroSet = new Set();
+
+        for (const el of matches) {
+          let node = el;
+          for (let depth = 0; depth < 6 && node; depth++) {
+            // Heuristic: this parent has many hero icons/names
+            const imgCount = node.querySelectorAll("img[alt]").length;
+            const textLen = clean(node.textContent).length;
+
+            if (imgCount >= 4 && textLen > label.length + 20) {
+              collectHeroesFromContainer(node, heroSet);
+              break;
+            }
+            node = node.parentElement;
+          }
+        }
+
+        if (heroSet.size) {
+          tiers[label] = Array.from(heroSet);
+        }
+      }
+
+      return tiers;
     });
 
-    if (heroes.size > 0) {
-      tiers[label] = Array.from(heroes);
+    const tierKeys = Object.keys(tiers);
+    if (!tierKeys.length) {
+      console.log("[sync] mlbb.gg tier parsing produced 0 tiers");
+      return [];
     }
-  }
 
-  const tierKeys = Object.keys(tiers);
-  if (tierKeys.length === 0) {
-    console.log("[sync] mlbb.gg tier parsing produced 0 tiers");
-    return [];
-  }
-
-  // Build a compact body text for the card
-  const summaryParts = [];
-  for (const key of tierKeys.sort()) {
-    const heroes = tiers[key];
-    if (!heroes || !heroes.length) continue;
-    summaryParts.push(
-      `${key} Tier: ${heroes
-        .slice(0, 8)
-        .join(", ")}${heroes.length > 8 ? "…" : ""}`
+    console.log(
+      `[sync] mlbb.gg tier list parsed: ${tierKeys.length} tiers (${tierKeys.join(
+        ", "
+      )})`
     );
+
+    const summaryParts = [];
+    for (const key of tierKeys.sort()) {
+      const heroes = tiers[key];
+      if (!heroes || !heroes.length) continue;
+      summaryParts.push(
+        `${key} Tier: ${heroes
+          .slice(0, 8)
+          .join(", ")}${heroes.length > 8 ? "…" : ""}`
+      );
+    }
+
+    const body =
+      summaryParts.join(" | ") ||
+      "Current MLBB hero tier list from mlbb.gg. Open the link for full details.";
+
+    const item = {
+      title: "Hero Tier List (mlbb.gg latest)",
+      body,
+      url,
+      createdAt: Date.now(),
+      source: "mlbb-gg",
+      type: "tierlist",
+      tiers,
+    };
+
+    return [item];
+  } finally {
+    await browser.close();
   }
-
-  const body =
-    summaryParts.join(" | ") ||
-    "Current MLBB hero tier list from mlbb.gg. Open the link for full details.";
-
-  const item = {
-    title: "Hero Tier List (mlbb.gg latest)",
-    body,
-    url,
-    createdAt: Date.now(),
-    source: "mlbb-gg",
-    type: "tierlist",
-    tiers,
-  };
-
-  console.log(
-    `[sync] mlbb.gg tier list parsed: ${tierKeys.length} tiers (${tierKeys.join(
-      ", "
-    )})`
-  );
-
-  return [item];
 }
 
 // ---------------------------------------------------------------------
@@ -264,7 +270,6 @@ async function syncNews() {
     return;
   }
 
-  // dedupe by URL
   const snap = await db.ref("mplUpdates").once("value");
   const existing = snap.exists() ? snap.val() : {};
   const existingUrls = new Set(
@@ -287,9 +292,9 @@ async function syncNews() {
       body: item.body,
       url: item.url,
       createdAt: item.createdAt,
-      source: item.source, // "dot-esports" | "mlbb-gg"
-      type: item.type, // "tournament" | "tierlist" | "test"
-      tiers: item.tiers || null, // only present for mlbb.gg tierlist
+      source: item.source,
+      type: item.type,
+      tiers: item.tiers || null,
       createdBy: "system-auto",
       createdByRole: "mplAdmin",
     };

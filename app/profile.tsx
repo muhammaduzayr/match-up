@@ -1,8 +1,7 @@
 // app/profile.tsx
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ActivityIndicator,
   TouchableOpacity,
@@ -11,18 +10,15 @@ import {
   Alert,
 } from "react-native";
 import { useAuth } from "../hooks/useAuth";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ref, get } from "firebase/database";
 import { rtdb } from "../firebaseConfig";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  textDim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-};
+import { findUserSquad, SquadRef } from "../utils/squads";
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text } from "../components/ui/Text";
+import { MlBadge } from "../components/MlBadge";
+import { ThemeSwitch } from "../components/ui/ThemeSwitch";
 
 const RANK_LOGOS: Record<string, any> = {
   Warrior: require("../assets/images/warrior.png"),
@@ -47,18 +43,26 @@ type ProfileData = {
   avatarUrl?: string;
   role?: string;
   mlVerified?: boolean;
+  verifiedMlId?: string;
+  verifiedServerId?: string;
+  mlServerId?: string;
+  ownerVerified?: string;
 };
 
 type AdminRole = "creator" | "mplAdmin" | null;
 
 export default function ProfileScreen() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const { user, logout } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [mySquad, setMySquad] = useState<SquadRef | null>(null);
   const [adminRole, setAdminRole] = useState<AdminRole>(null); // 👈 NEW
 
-  useEffect(() => {
+  // reload each time the screen comes back, e.g. after editing or verifying
+  useFocusEffect(useCallback(() => {
     const load = async () => {
       if (!user) {
         setLoading(false);
@@ -76,6 +80,12 @@ export default function ProfileScreen() {
           } else {
             setProfile(null);
           }
+        }
+
+        try {
+          setMySquad(await findUserSquad(user.uid));
+        } catch (e) {
+          console.log("profile squad lookup error", e);
         }
 
         // load admin role (ADDITIVE)
@@ -106,13 +116,13 @@ export default function ProfileScreen() {
       }
     };
     load();
-  }, [user]);
+  }, [user]));
 
   if (loading) {
     return (
       <View style={[s.container, { justifyContent: "center" }]}>
-        <ActivityIndicator color={C.purple} />
-        <Text style={{ marginTop: 8, color: C.textDim }}>Loading profile…</Text>
+        <ActivityIndicator color={C.accent} />
+        <Text style={{ marginTop: 8, color: C.dim }}>Loading profile…</Text>
       </View>
     );
   }
@@ -133,15 +143,14 @@ export default function ProfileScreen() {
   const mlId =
     profile?.mlId && profile.mlId.trim() !== "" ? profile.mlId : "—";
 
-  // raw squad name from profile (used for lookup)
-  const rawSquadName = profile?.squad?.trim() || "";
+  // squad comes from real membership; profile.squad is only a fallback
+  const rawSquadName = mySquad?.name || profile?.squad?.trim() || "";
 
   const squad =
-    (profile?.squad && profile.squad.trim() !== ""
-      ? profile.squad
-      : profile?.location && profile.location.trim() !== ""
-      ? profile.location
-      : "") || "No squad set";
+    (rawSquadName ||
+      (profile?.location && profile.location.trim() !== ""
+        ? profile.location
+        : "")) || "No squad set";
 
   const bio =
     profile?.bio && profile.bio.trim() !== "" ? profile.bio : "No bio yet.";
@@ -163,6 +172,14 @@ export default function ProfileScreen() {
   const handleOpenSquad = async () => {
     if (!rawSquadName) {
       // nothing to open
+      return;
+    }
+
+    if (mySquad) {
+      router.push({
+        pathname: "/group/[squadId]",
+        params: { squadId: mySquad.id },
+      });
       return;
     }
 
@@ -214,14 +231,14 @@ export default function ProfileScreen() {
       {/* top bar */}
       <View style={s.topBar}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           {adminRole && (
             <TouchableOpacity onPress={openAdmin} style={s.adminBtn}>
-              <Ionicons name="settings-outline" size={16} color="#fff" />
+              <Ionicons name="settings-outline" size={16} color={C.onAccent} />
               <Text style={s.adminBtnTxt}>
                 {adminRole === "creator" ? "Creator" : "MPL admin"}
               </Text>
@@ -232,7 +249,7 @@ export default function ProfileScreen() {
             onPress={() => router.push("/profile-edit")}
             style={s.editBtn}
           >
-            <Ionicons name="create-outline" size={18} color="#fff" />
+            <Ionicons name="create-outline" size={18} color={C.onAccent} />
             <Text style={s.editTxt}>Edit</Text>
           </TouchableOpacity>
         </View>
@@ -250,7 +267,7 @@ export default function ProfileScreen() {
             />
           ) : (
             <View style={s.avatarPlaceholder}>
-              <Ionicons name="person-outline" size={38} color={C.purple} />
+              <Ionicons name="person-outline" size={38} color={C.accent} />
             </View>
           )}
         </View>
@@ -270,15 +287,7 @@ export default function ProfileScreen() {
         )}
 
         <Text style={s.sub}>Mobile Legends player</Text>
-        {profile?.mlVerified ? (
-          <Text style={{ color: "#22c55e", marginTop: 4, fontSize: 12 }}>
-            ML profile verified
-          </Text>
-        ) : (
-          <Text style={{ color: "#f97316", marginTop: 4, fontSize: 12 }}>
-            Not verified
-          </Text>
-        )}
+        <MlBadge profile={profile} />
 
         <View style={s.rankInfoRow}>
           <View style={s.rankChip}>
@@ -316,7 +325,7 @@ export default function ProfileScreen() {
           <Text
             style={[
               s.infoValue,
-              !rawSquadName && { color: C.textDim },
+              !rawSquadName && { color: C.dim },
             ]}
           >
             {squad}
@@ -341,10 +350,10 @@ export default function ProfileScreen() {
         <View
           style={{ flexDirection: "row", marginTop: 10, alignItems: "center" }}
         >
-          <Text style={{ color: C.purple, fontWeight: "500" }}>
+          <Text style={{ color: C.accent, fontFamily: "Barlow_500Medium" }}>
             Open statistics
           </Text>
-          <Ionicons name="chevron-forward" size={16} color={C.purple} />
+          <Ionicons name="chevron-forward" size={16} color={C.accent} />
         </View>
       </TouchableOpacity>
 
@@ -354,17 +363,20 @@ export default function ProfileScreen() {
         <Text style={s.bioTxt}>{bio}</Text>
       </View>
 
+      <ThemeSwitch />
+
       {/* logout */}
       <TouchableOpacity style={s.logoutBtn} onPress={logout}>
-        <Ionicons name="log-out-outline" size={18} color="#fff" />
+        <Ionicons name="log-out-outline" size={18} color={C.onDanger} />
         <Text style={s.logoutTxt}>Log out</Text>
       </TouchableOpacity>
     </ScrollView>
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   topBar: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -374,37 +386,37 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 3, color: C.purple, fontWeight: "500" },
+  backTxt: { marginLeft: 3, color: C.accent, fontFamily: "Barlow_500Medium" },
   editBtn: {
     flexDirection: "row",
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
     alignItems: "center",
     gap: 5,
   },
-  editTxt: { color: "#fff", fontWeight: "500" },
+  editTxt: { color: C.onAccent, fontFamily: "Barlow_500Medium" },
 
   adminBtn: {
     flexDirection: "row",
-    backgroundColor: "#4B5563",
+    backgroundColor: C.border,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
     alignItems: "center",
     gap: 4,
   },
   adminBtnTxt: {
-    color: "#fff",
+    color: C.onAccent,
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
   },
 
   headerCard: {
     backgroundColor: C.card,
     marginHorizontal: 18,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 20,
     alignItems: "center",
   },
@@ -420,79 +432,79 @@ const s = StyleSheet.create({
     width: 150,
     height: 150,
     borderRadius: 999,
-    backgroundColor: "rgba(172,101,173,0.12)",
+    backgroundColor: C.accentSoft,
   },
   avatarImg: { width: 125, height: 125, borderRadius: 999 },
   avatarPlaceholder: {
     width: 110,
     height: 110,
     borderRadius: 999,
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     alignItems: "center",
     justifyContent: "center",
   },
-  name: { fontSize: 20, fontWeight: "700", color: C.text },
+  name: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
 
   adminChip: {
     marginTop: 4,
-    borderRadius: 999,
+    borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
-  creatorChip: { backgroundColor: "#FEE2E2" },
-  mplChip: { backgroundColor: "#E0E7FF" },
+  creatorChip: { backgroundColor: C.dangerBg },
+  mplChip: { backgroundColor: C.accentSoft },
   adminChipText: {
     fontSize: 11,
-    fontWeight: "700",
+    fontFamily: "Barlow_700Bold",
     color: C.text,
   },
 
-  sub: { color: C.textDim, marginTop: 4 },
+  sub: { color: C.dim, marginTop: 4 },
   rankInfoRow: { flexDirection: "row", gap: 10, marginTop: 16 },
   rankChip: {
-    backgroundColor: "#F1EDFF",
-    borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     paddingHorizontal: 14,
     paddingVertical: 8,
     minWidth: 145,
   },
-  rankChipLabel: { fontSize: 12, color: C.textDim, marginBottom: 4 },
+  rankChipLabel: { fontSize: 12, color: C.dim, marginBottom: 4 },
   rankChipContent: { flexDirection: "row", alignItems: "center", gap: 6 },
   rankChipImg: { width: 26, height: 26 },
-  rankChipValue: { fontSize: 14, fontWeight: "600", color: C.text },
+  rankChipValue: { fontSize: 14, fontFamily: "Barlow_600SemiBold", color: C.text },
   infoCard: {
     backgroundColor: C.card,
     marginHorizontal: 18,
     marginTop: 16,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
   },
-  infoLabel: { color: C.textDim, fontSize: 13 },
+  infoLabel: { color: C.dim, fontSize: 13 },
   infoValue: {
     color: C.text,
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: "Barlow_500Medium",
     marginTop: 2,
   },
   divider: {
     height: 1,
-    backgroundColor: "rgba(0,0,0,0.05)",
+    backgroundColor: C.border,
     marginVertical: 10,
   },
   bioCard: {
     backgroundColor: C.card,
     marginHorizontal: 18,
     marginTop: 16,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
   },
-  bioTitle: { fontWeight: "600", marginBottom: 6, color: C.text },
-  bioTxt: { color: C.textDim, lineHeight: 20 },
+  bioTitle: { fontFamily: "Barlow_600SemiBold", marginBottom: 6, color: C.text },
+  bioTxt: { color: C.dim, lineHeight: 20 },
   logoutBtn: {
-    backgroundColor: "#E37B6A",
+    backgroundColor: C.danger,
     marginHorizontal: 18,
     marginTop: 20,
-    borderRadius: 999,
+    borderRadius: 3,
     paddingVertical: 12,
     alignItems: "center",
     flexDirection: "row",
@@ -500,5 +512,5 @@ const s = StyleSheet.create({
     gap: 6,
     marginBottom: 30,
   },
-  logoutTxt: { color: "#fff", fontWeight: "600" },
+  logoutTxt: { color: C.onDanger, fontFamily: "Barlow_600SemiBold" },
 });

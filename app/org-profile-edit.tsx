@@ -1,10 +1,8 @@
 // app/org-profile-edit.tsx
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   Alert,
   ScrollView,
@@ -16,17 +14,12 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { ref as dbRef, update, get } from "firebase/database";
 import { rtdb, auth } from "../firebaseConfig";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  dim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-  border: "rgba(0,0,0,0.06)",
-};
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text";
 
 export default function OrgProfileEdit() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const params = useLocalSearchParams();
   const orgKey = typeof params.orgKey === "string" ? params.orgKey : "";
@@ -46,6 +39,25 @@ export default function OrgProfileEdit() {
 
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  // Load the stored record so fields not passed in params (e.g. the logo) aren't lost
+  useEffect(() => {
+    if (!orgKey) {
+      setLoaded(true);
+      return;
+    }
+    get(dbRef(rtdb, `orgDirectory/${orgKey}`))
+      .then((snap) => {
+        const v = snap.val() || {};
+        if (v.name) setName((cur) => cur || v.name);
+        if (v.tag) setTag((cur) => cur || v.tag);
+        if (v.tier) setTier((cur) => cur || v.tier);
+        if (v.logoUrl) setLogoUrl((cur) => cur || v.logoUrl);
+      })
+      .catch((err) => console.log("org load error:", err))
+      .finally(() => setLoaded(true));
+  }, [orgKey]);
 
   const pickLogo = async () => {
     if (!auth.currentUser) {
@@ -98,14 +110,18 @@ export default function OrgProfileEdit() {
         return;
       }
 
-      await update(dbRef(rtdb, `orgDirectory/${orgKey}`), {
-        name: name.trim(),
-        tag: tag.trim(),
-        tier: tier.trim(),
-        // ✅ Save logo where it belongs:
-        logoUrl: logoUrl || "", // data URL string
-        updatedAt: Date.now(),
-      });
+      if (!name.trim()) {
+        Alert.alert("Missing", "Team name can't be empty.");
+        return;
+      }
+
+      // Only write fields that have a value so nothing is blanked by accident
+      const patch: Record<string, any> = { name: name.trim(), updatedAt: Date.now() };
+      if (tag.trim()) patch.tag = tag.trim();
+      if (tier.trim()) patch.tier = tier.trim();
+      if (logoUrl) patch.logoUrl = logoUrl; // data URL string
+
+      await update(dbRef(rtdb, `orgDirectory/${orgKey}`), patch);
 
       Alert.alert("Saved", "Organization updated.");
       router.back();
@@ -121,7 +137,7 @@ export default function OrgProfileEdit() {
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={s.topBar}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
         <Text style={s.title}>Edit organization</Text>
@@ -170,22 +186,26 @@ export default function OrgProfileEdit() {
 
         <TouchableOpacity style={s.btn} onPress={pickLogo} disabled={picking}>
           {picking ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={C.onAccent} />
           ) : (
             <>
-              <Ionicons name="image-outline" size={16} color="#fff" />
+              <Ionicons name="image-outline" size={16} color={C.onAccent} />
               <Text style={s.btnTxt}>Choose image</Text>
             </>
           )}
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity style={s.saveBtn} onPress={handleSave} disabled={saving}>
+      <TouchableOpacity
+        style={[s.saveBtn, !loaded && { opacity: 0.6 }]}
+        onPress={handleSave}
+        disabled={saving || !loaded}
+      >
         {saving ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color={C.onAccent} />
         ) : (
           <>
-            <Ionicons name="save-outline" size={18} color="#fff" />
+            <Ionicons name="save-outline" size={18} color={C.onAccent} />
             <Text style={s.saveTxt}>Save</Text>
           </>
         )}
@@ -194,8 +214,9 @@ export default function OrgProfileEdit() {
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -204,19 +225,19 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
   },
   backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.purple, fontWeight: "600" },
-  title: { fontSize: 20, fontWeight: "700", color: C.text },
+  backTxt: { color: C.accent, fontFamily: "Barlow_600SemiBold" },
+  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
   card: {
     backgroundColor: C.card,
     marginHorizontal: 16,
     marginTop: 16,
-    borderRadius: 18,
+    borderRadius: 3,
     padding: 16,
   },
-  label: { fontWeight: "600", color: C.text, marginBottom: 6, marginTop: 8 },
+  label: { fontFamily: "Barlow_600SemiBold", color: C.text, marginBottom: 6, marginTop: 8 },
   input: {
-    backgroundColor: "#F8F8FA",
-    borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     borderWidth: 1,
     borderColor: C.border,
     paddingHorizontal: 12,
@@ -226,32 +247,32 @@ const s = StyleSheet.create({
   logo: {
     width: 96,
     height: 96,
-    borderRadius: 16,
-    backgroundColor: "#EEE",
+    borderRadius: 3,
+    backgroundColor: C.cardAlt,
     marginBottom: 10,
   },
   logoPlaceholder: { alignItems: "center", justifyContent: "center" },
   btn: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 3,
     alignSelf: "flex-start",
   },
-  btnTxt: { color: "#fff", fontWeight: "600" },
+  btnTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
   saveBtn: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     marginHorizontal: 16,
     marginTop: 20,
-    borderRadius: 999,
+    borderRadius: 3,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     paddingVertical: 14,
   },
-  saveTxt: { color: "#fff", fontWeight: "600", fontSize: 15 },
+  saveTxt: { color: C.onAccent, fontFamily: "BarlowCondensed_700Bold", fontSize: 17 },
 });

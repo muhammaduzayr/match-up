@@ -6,6 +6,7 @@ import React, {
   useState,
   ReactNode,
 } from "react";
+import { Alert } from "react-native";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import { ref, get } from "firebase/database";
 import { auth, rtdb } from "../firebaseConfig";
@@ -39,6 +40,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAdminRole(null);
 
       if (firebaseUser) {
+        // Banned users are blocked by the rules; tell them why and sign them out
+        try {
+          const banSnap = await get(ref(rtdb, `bannedUsers/${firebaseUser.uid}`));
+          if (banSnap.exists()) {
+            const reason = (banSnap.val() as { reason?: string })?.reason;
+            Alert.alert(
+              "Account banned",
+              reason
+                ? `Your account has been banned: ${reason}`
+                : "Your account has been banned from Match-Up."
+            );
+            await signOut(auth);
+            return;
+          }
+        } catch (err) {
+          console.log("useAuth: failed to check ban", err);
+        }
+
         try {
           const uid = firebaseUser.uid;
           const snap = await get(ref(rtdb, `adminRoles/${uid}`));

@@ -2,12 +2,10 @@
 import React, { useEffect, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  TextInput,
   Alert,
   Linking,
 } from "react-native";
@@ -16,15 +14,9 @@ import { useRouter } from "expo-router";
 import { ref, get, push, remove } from "firebase/database";
 import { rtdb } from "../../firebaseConfig";
 import { useAuth } from "../../hooks/useAuth";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  dim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-  border: "#E3E0EC",
-};
+import TierListCard from "../../components/TierListCard";
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text, TextInput } from "../../components/ui/Text";
 
 type NewsItem = {
   id: string;
@@ -35,9 +27,13 @@ type NewsItem = {
   source?: string;
   createdBy?: string;
   createdByRole?: string;
+  type?: string; // "tournament" | "tierlist" | "test"
+  tiers?: { [tier: string]: string[] } | null;
 };
 
 export default function MlbbNewsScreen() {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   const router = useRouter();
   const { user } = useAuth();
 
@@ -96,8 +92,10 @@ export default function MlbbNewsScreen() {
           }
         } else {
           const raw = snap.val() as Record<string, any>;
-          const items: NewsItem[] = Object.entries(raw).map(
-            ([id, value]) => ({
+          const items: NewsItem[] = Object.entries(raw)
+            // old sync runs posted placeholder "test" items; never show them
+            .filter(([, value]) => (value as any)?.type !== "test")
+            .map(([id, value]) => ({
               id,
               title: (value as any).title ?? "Untitled",
               body: (value as any).body ?? "",
@@ -106,8 +104,9 @@ export default function MlbbNewsScreen() {
               source: (value as any).source ?? "mobilelegends.com",
               createdBy: (value as any).createdBy ?? null,
               createdByRole: (value as any).createdByRole ?? null,
-            })
-          );
+              type: (value as any).type ?? undefined,
+              tiers: (value as any).tiers ?? null,
+            }));
 
           items.sort(
             (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
@@ -225,7 +224,7 @@ export default function MlbbNewsScreen() {
           <Ionicons
             name="chevron-back"
             size={22}
-            color={C.purple}
+            color={C.accent}
           />
           <Text style={styles.backTxt}>Back</Text>
         </TouchableOpacity>
@@ -240,7 +239,7 @@ export default function MlbbNewsScreen() {
             <Ionicons
               name={showForm ? "close" : "add"}
               size={18}
-              color="#fff"
+              color={C.onAccent}
             />
             <Text style={styles.addTxt}>
               {showForm ? "Cancel" : "Add"}
@@ -256,7 +255,7 @@ export default function MlbbNewsScreen() {
           <Ionicons
             name="shield-checkmark"
             size={14}
-            color={C.purple}
+            color={C.accent}
           />
           <Text style={styles.rolePillTxt}>
             Admin: {adminRole ?? "unknown"}
@@ -302,7 +301,7 @@ export default function MlbbNewsScreen() {
 
       {loading ? (
         <View style={styles.loaderBox}>
-          <ActivityIndicator color={C.purple} />
+          <ActivityIndicator color={C.accent} />
           <Text style={styles.loaderTxt}>Loading news…</Text>
         </View>
       ) : (
@@ -318,65 +317,74 @@ export default function MlbbNewsScreen() {
               No MLBB updates yet. Check back later.
             </Text>
           ) : (
-            news.map((item) => (
-              <View style={styles.newsCard} key={item.id}>
-                <View style={styles.newsHeaderRow}>
-                  <Text style={styles.newsTitle}>
-                    {item.title}
-                  </Text>
-                  {item.createdAt ? (
-                    <Text style={styles.newsDate}>
-                      {formattedDate(item.createdAt)}
+            news.map((item) => {
+              const isTierList =
+                item.type === "tierlist" && item.tiers;
+
+              return (
+                <View style={styles.newsCard} key={item.id}>
+                  <View style={styles.newsHeaderRow}>
+                    <Text style={styles.newsTitle}>
+                      {item.title}
                     </Text>
-                  ) : null}
-                </View>
-
-                {item.body ? (
-                  <Text style={styles.newsBody}>
-                    {item.body}
-                  </Text>
-                ) : null}
-
-                <View style={styles.newsFooterRow}>
-                  <View style={{ flexDirection: "row", gap: 6 }}>
-                    <Ionicons
-                      name="globe-outline"
-                      size={14}
-                      color={C.dim}
-                    />
-                    <Text style={styles.newsSource}>
-                      {item.source || "mobilelegends.com"}
-                    </Text>
-                  </View>
-
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {item.url ? (
-                      <TouchableOpacity
-                        style={styles.linkBtn}
-                        onPress={() => handleOpenUrl(item.url)}
-                      >
-                        <Text style={styles.linkTxt}>
-                          Open link
-                        </Text>
-                      </TouchableOpacity>
+                    {item.createdAt ? (
+                      <Text style={styles.newsDate}>
+                        {formattedDate(item.createdAt)}
+                      </Text>
                     ) : null}
+                  </View>
 
-                    {isAdmin && (
-                      <TouchableOpacity
-                        style={styles.deleteBtn}
-                        onPress={() => handleDelete(item.id)}
-                      >
-                        <Ionicons
-                          name="trash-outline"
-                          size={14}
-                          color="#E11D48"
-                        />
-                      </TouchableOpacity>
-                    )}
+                  {isTierList ? (
+  <TierListCard tiers={item.tiers!} />
+) : item.body ? (
+  <Text style={styles.newsBody}>
+    {item.body}
+  </Text>
+) : null}
+
+                  <View style={styles.newsFooterRow}>
+                    <View style={{ flexDirection: "row", gap: 6 }}>
+                      <Ionicons
+                        name="globe-outline"
+                        size={14}
+                        color={C.dim}
+                      />
+                      <Text style={styles.newsSource}>
+                        {item.source || "mobilelegends.com"}
+                      </Text>
+                    </View>
+
+                    <View
+                      style={{ flexDirection: "row", gap: 8 }}
+                    >
+                      {item.url ? (
+                        <TouchableOpacity
+                          style={styles.linkBtn}
+                          onPress={() => handleOpenUrl(item.url)}
+                        >
+                          <Text style={styles.linkTxt}>
+                            Open link
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {isAdmin && (
+                        <TouchableOpacity
+                          style={styles.deleteBtn}
+                          onPress={() => handleDelete(item.id)}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={14}
+                            color={C.danger}
+                          />
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
                 </View>
-              </View>
-            ))
+              );
+            })
           )}
         </ScrollView>
       )}
@@ -384,8 +392,9 @@ export default function MlbbNewsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeStyles = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -395,22 +404,22 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 4, color: C.purple, fontWeight: "500" },
+  backTxt: { marginLeft: 4, color: C.accent, fontFamily: "Barlow_500Medium" },
   topTitle: {
-    fontSize: 18,
-    fontWeight: "700",
+    fontSize: 20,
+    fontFamily: "BarlowCondensed_700Bold",
     color: C.text,
   },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
     gap: 4,
   },
-  addTxt: { color: "#fff", fontWeight: "600", fontSize: 12 },
+  addTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold", fontSize: 12 },
   rolePill: {
     flexDirection: "row",
     alignItems: "center",
@@ -418,45 +427,49 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 8,
     alignSelf: "flex-start",
-    backgroundColor: "#EEE5FF",
+    backgroundColor: C.accentSoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: 3,
   },
-  rolePillTxt: { fontSize: 11, color: C.purple, fontWeight: "500" },
+  rolePillTxt: {
+    fontSize: 11,
+    color: C.accent,
+    fontFamily: "Barlow_500Medium",
+  },
   formCard: {
     backgroundColor: C.card,
     marginHorizontal: 16,
     marginBottom: 8,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 14,
     borderWidth: 1,
     borderColor: C.border,
   },
   formTitle: {
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
     color: C.text,
     marginBottom: 8,
   },
   input: {
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 10,
+    borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 13,
     color: C.text,
     marginBottom: 8,
-    backgroundColor: "#FAF9FF",
+    backgroundColor: C.card,
   },
   publishBtn: {
-    backgroundColor: C.purple,
-    borderRadius: 999,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
+    borderRadius: 3,
     paddingVertical: 10,
     alignItems: "center",
     marginTop: 4,
   },
-  publishTxt: { color: "#fff", fontWeight: "600" },
+  publishTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
   loaderBox: {
     flex: 1,
     justifyContent: "center",
@@ -475,7 +488,7 @@ const styles = StyleSheet.create({
   },
   newsCard: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 14,
     marginTop: 10,
     borderWidth: 1,
@@ -490,7 +503,7 @@ const styles = StyleSheet.create({
   },
   newsTitle: {
     flex: 1,
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
     fontSize: 14,
     color: C.text,
   },
@@ -516,20 +529,20 @@ const styles = StyleSheet.create({
   linkBtn: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: "#EFE5FF",
+    borderRadius: 3,
+    backgroundColor: C.accentSoft,
   },
   linkTxt: {
     fontSize: 11,
-    color: C.purple,
-    fontWeight: "500",
+    color: C.accent,
+    fontFamily: "Barlow_500Medium",
   },
   deleteBtn: {
     width: 28,
     height: 28,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#FECACA",
+    borderColor: C.danger,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -1,12 +1,11 @@
+// app/admin/index.tsx
 import React, { useEffect, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ActivityIndicator,
   ScrollView,
   TouchableOpacity,
-  TextInput,
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -14,21 +13,16 @@ import { useRouter } from "expo-router";
 import { ref, set, remove, push, get } from "firebase/database";
 import { rtdb } from "../../firebaseConfig";
 import { useAuth } from "../../hooks/useAuth";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  dim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-  purpleSoft: "rgba(172,101,173,0.12)",
-  dangerBg: "#FBE9E9",
-  dangerTxt: "#B91C1C",
-};
+import { createNotificationForUser } from "../../utils/notifications";
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text, TextInput } from "../../components/ui/Text";
+import { OwnerRequests } from "../../components/OwnerRequests";
 
 type AdminRole = "creator" | "mplAdmin" | null;
 
 export default function AdminScreen() {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   const router = useRouter();
   const { user, loading } = useAuth();
   const uid = user?.uid ?? null;
@@ -36,7 +30,6 @@ export default function AdminScreen() {
   // what we read from RTDB
   const [roleLoading, setRoleLoading] = useState(true);
   const [adminRole, setAdminRole] = useState<AdminRole>(null);
-  const [debugText, setDebugText] = useState<string>("");
 
   // creator-only fields
   const [banUserId, setBanUserId] = useState("");
@@ -44,10 +37,15 @@ export default function AdminScreen() {
   const [banSquadId, setBanSquadId] = useState("");
   const [savingBan, setSavingBan] = useState(false);
 
-  // mpl admin + creator
-  const [metaHeroesText, setMetaHeroesText] = useState("");
+  // mpl admin + creator: meta heroes (per role)
+  const [junglerText, setJunglerText] = useState("");
+  const [roamerText, setRoamerText] = useState("");
+  const [midText, setMidText] = useState("");
+  const [expText, setExpText] = useState("");
+  const [goldText, setGoldText] = useState("");
   const [savingMeta, setSavingMeta] = useState(false);
 
+  // mpl admin + creator: MPL updates
   const [mplTitle, setMplTitle] = useState("");
   const [mplBody, setMplBody] = useState("");
   const [savingMpl, setSavingMpl] = useState(false);
@@ -59,48 +57,49 @@ export default function AdminScreen() {
     const load = async () => {
       if (!uid) {
         setAdminRole(null);
-        setDebugText("No uid (user not logged in)");
         setRoleLoading(false);
         return;
       }
 
       try {
-        const path = `adminRoles/${uid}`;
-        const roleSnap = await get(ref(rtdb, path));
+        const roleSnap = await get(ref(rtdb, `adminRoles/${uid}`));
 
         if (roleSnap.exists()) {
           const val = roleSnap.val() as any;
           const role = val?.role;
-          setDebugText(
-            `UID: ${uid}\nPath: ${path}\nSnapshot exists: true\nValue: ${JSON.stringify(
-              val
-            )}`
-          );
           if (role === "creator" || role === "mplAdmin") {
             setAdminRole(role);
           } else {
             setAdminRole(null);
           }
         } else {
-          setDebugText(
-            `UID: ${uid}\nPath: ${path}\nSnapshot exists: false\nValue: null`
-          );
           setAdminRole(null);
         }
 
-        // load current meta heroes (optional)
+        // load current meta heroes (per role)
         const metaSnap = await get(ref(rtdb, "metaHeroes/current"));
         if (metaSnap.exists()) {
-          const val = metaSnap.val() as { heroes?: string[] };
-          if (val.heroes && Array.isArray(val.heroes)) {
-            setMetaHeroesText(val.heroes.join(", "));
-          }
+          const val = metaSnap.val() as {
+            roles?: Record<string, string[]>;
+          };
+          const roles = val.roles || {};
+          const toLine = (arr?: string[]) =>
+            Array.isArray(arr) ? arr.join(", ") : "";
+
+          setJunglerText(toLine(roles.jungler));
+          setRoamerText(toLine(roles.roamer));
+          setMidText(toLine(roles.midlaner));
+          setExpText(toLine(roles.explaner));
+          setGoldText(toLine(roles.goldlaner));
+        } else {
+          setJunglerText("");
+          setRoamerText("");
+          setMidText("");
+          setExpText("");
+          setGoldText("");
         }
       } catch (e: any) {
         console.log("admin: load role/meta error", e);
-        setDebugText(
-          `UID: ${uid}\nError while reading adminRoles:\n${String(e?.message || e)}`
-        );
         setAdminRole(null);
       } finally {
         setRoleLoading(false);
@@ -119,11 +118,22 @@ export default function AdminScreen() {
     }
     try {
       setSavingBan(true);
+      const reason = banReason.trim() || "No reason specified";
+
       await set(ref(rtdb, `bannedUsers/${target}`), {
         bannedAt: Date.now(),
-        reason: banReason.trim() || "No reason specified",
+        reason,
         bannedBy: uid,
       });
+
+      // create notification for that user
+      await createNotificationForUser(target, {
+        type: "system",
+        title: "Account banned",
+        body: reason,
+        payload: { reason },
+      });
+
       Alert.alert("Done", `User ${target} is now banned.`);
     } catch (e: any) {
       console.log("admin: ban user error", e);
@@ -143,10 +153,21 @@ export default function AdminScreen() {
     try {
       setSavingBan(true);
       await remove(ref(rtdb, `bannedUsers/${target}`));
+
+      // notify user about unban
+      await createNotificationForUser(target, {
+        type: "system",
+        title: "Account unbanned",
+        body: "Your account ban has been removed.",
+      });
+
       Alert.alert("Done", `User ${target} is now unbanned.`);
     } catch (e: any) {
       console.log("admin: unban user error", e);
-      Alert.alert("Error", `Could not unban user.\n${String(e?.message || e)}`);
+      Alert.alert(
+        "Error",
+        `Could not unban user.\n${String(e?.message || e)}`
+      );
     } finally {
       setSavingBan(false);
     }
@@ -169,7 +190,10 @@ export default function AdminScreen() {
       Alert.alert("Done", `Squad ${target} is now banned.`);
     } catch (e: any) {
       console.log("admin: ban squad error", e);
-      Alert.alert("Error", `Could not ban squad.\n${String(e?.message || e)}`);
+      Alert.alert(
+        "Error",
+        `Could not ban squad.\n${String(e?.message || e)}`
+      );
     } finally {
       setSavingBan(false);
     }
@@ -188,7 +212,10 @@ export default function AdminScreen() {
       Alert.alert("Done", `Squad ${target} is now unbanned.`);
     } catch (e: any) {
       console.log("admin: unban squad error", e);
-      Alert.alert("Error", `Could not unban squad.\n${String(e?.message || e)}`);
+      Alert.alert(
+        "Error",
+        `Could not unban squad.\n${String(e?.message || e)}`
+      );
     } finally {
       setSavingBan(false);
     }
@@ -196,27 +223,44 @@ export default function AdminScreen() {
 
   const handleSaveMetaHeroes = async () => {
     if (!canManageMpl) return;
-    const heroes = metaHeroesText
-      .split(",")
-      .map((h) => h.trim())
-      .filter((h) => h.length > 0);
 
-    if (heroes.length === 0) {
-      Alert.alert("Missing", "Enter at least one hero.");
+    const toArray = (text: string) =>
+      text
+        .split(",")
+        .map((h) => h.trim())
+        .filter((h) => h.length > 0);
+
+    const roles = {
+      jungler: toArray(junglerText),
+      roamer: toArray(roamerText),
+      midlaner: toArray(midText),
+      explaner: toArray(expText),
+      goldlaner: toArray(goldText),
+    };
+
+    const totalCount = Object.values(roles).reduce(
+      (sum, arr) => sum + arr.length,
+      0
+    );
+    if (totalCount === 0) {
+      Alert.alert("Missing", "Enter at least one hero for any role.");
       return;
     }
 
     try {
       setSavingMeta(true);
       await set(ref(rtdb, "metaHeroes/current"), {
-        heroes,
+        roles,
         updatedAt: Date.now(),
         updatedBy: uid,
       });
       Alert.alert("Saved", "Meta heroes updated.");
     } catch (e: any) {
       console.log("admin: save meta heroes error", e);
-      Alert.alert("Error", `Could not save meta heroes.\n${String(e?.message || e)}`);
+      Alert.alert(
+        "Error",
+        `Could not save meta heroes.\n${String(e?.message || e)}`
+      );
     } finally {
       setSavingMeta(false);
     }
@@ -245,7 +289,10 @@ export default function AdminScreen() {
       Alert.alert("Posted", "MPL update posted.");
     } catch (e: any) {
       console.log("admin: post mpl update error", e);
-      Alert.alert("Error", `Could not post MPL update.\n${String(e?.message || e)}`);
+      Alert.alert(
+        "Error",
+        `Could not post MPL update.\n${String(e?.message || e)}`
+      );
     } finally {
       setSavingMpl(false);
     }
@@ -256,7 +303,7 @@ export default function AdminScreen() {
   if (loading || roleLoading) {
     return (
       <View style={[styles.container, styles.center]}>
-        <ActivityIndicator color={C.purple} />
+        <ActivityIndicator color={C.accent} />
         <Text style={styles.dimText}>Checking admin access…</Text>
       </View>
     );
@@ -276,18 +323,13 @@ export default function AdminScreen() {
       <View style={[styles.container, styles.center]}>
         <View style={{ position: "absolute", top: 18, left: 18 }}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={styles.backTxt}>Back</Text>
           </TouchableOpacity>
         </View>
 
         <Text style={styles.title}>Admin</Text>
         <Text style={styles.dimText}>This account is not an admin.</Text>
-
-        <View style={styles.debugBox}>
-          <Text style={styles.debugTitle}>Debug info</Text>
-          <Text style={styles.debugText}>{debugText}</Text>
-        </View>
       </View>
     );
   }
@@ -304,7 +346,7 @@ export default function AdminScreen() {
       >
         <View style={styles.topBar}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={styles.backTxt}>Back</Text>
           </TouchableOpacity>
         </View>
@@ -314,11 +356,6 @@ export default function AdminScreen() {
           <Text style={styles.roleText}>
             Role: {adminRole === "creator" ? "Creator (full access)" : "MPL admin"}
           </Text>
-        </View>
-
-        <View style={styles.debugBox}>
-          <Text style={styles.debugTitle}>Debug info</Text>
-          <Text style={styles.debugText}>{debugText}</Text>
         </View>
 
         {/* Creator-only tools */}
@@ -397,15 +434,52 @@ export default function AdminScreen() {
           <>
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Meta heroes</Text>
-              <Text style={styles.label}>Heroes (comma separated)</Text>
+
+              <Text style={styles.label}>Jungler (comma separated)</Text>
               <TextInput
-                style={[styles.input, { height: 70, textAlignVertical: "top" }]}
-                placeholder="Example: Chou, Valentina, Fredrinn"
+                style={styles.input}
+                placeholder="Example: Nolan, Ling"
                 placeholderTextColor={C.dim}
-                value={metaHeroesText}
-                onChangeText={setMetaHeroesText}
-                multiline
+                value={junglerText}
+                onChangeText={setJunglerText}
               />
+
+              <Text style={styles.label}>Roamer (comma separated)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Example: Chou, Tigreal"
+                placeholderTextColor={C.dim}
+                value={roamerText}
+                onChangeText={setRoamerText}
+              />
+
+              <Text style={styles.label}>Midlaner (comma separated)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Example: Valentina, Xavier"
+                placeholderTextColor={C.dim}
+                value={midText}
+                onChangeText={setMidText}
+              />
+
+              <Text style={styles.label}>Explaner (comma separated)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Example: Yu Zhong, Esmeralda"
+                placeholderTextColor={C.dim}
+                value={expText}
+                onChangeText={setExpText}
+              />
+
+              <Text style={styles.label}>Goldlaner (comma separated)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Example: Beatrix, Brody"
+                placeholderTextColor={C.dim}
+                value={goldText}
+                onChangeText={setGoldText}
+              />
+
               <TouchableOpacity
                 style={[styles.primaryBtn, { marginTop: 10 }, savingMeta && { opacity: 0.7 }]}
                 onPress={handleSaveMetaHeroes}
@@ -450,46 +524,48 @@ export default function AdminScreen() {
             </View>
           </>
         )}
+        {canBan && <OwnerRequests />}
       </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeStyles = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   center: { justifyContent: "center", alignItems: "center" },
   topBar: { height: 42, justifyContent: "center" },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 3, color: C.purple, fontWeight: "500" },
-  title: { fontSize: 20, fontWeight: "700", color: C.text, marginBottom: 8 },
+  backTxt: { marginLeft: 3, color: C.accent, fontFamily: "Barlow_500Medium" },
+  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text, marginBottom: 8 },
   dimText: { color: C.dim, marginTop: 6, textAlign: "center" },
   roleChip: {
     alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: C.purpleSoft,
+    borderRadius: 3,
+    backgroundColor: C.accentSoft,
     marginBottom: 10,
   },
-  roleText: { color: C.purple, fontSize: 12, fontWeight: "600" },
+  roleText: { color: C.accent, fontSize: 12, fontFamily: "Barlow_600SemiBold" },
   card: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
     marginTop: 12,
   },
-  cardTitle: { fontWeight: "700", color: C.text, marginBottom: 10 },
+  cardTitle: { fontFamily: "Barlow_700Bold", color: C.text, marginBottom: 10 },
   label: { fontSize: 13, color: C.dim, marginTop: 4 },
   input: {
     marginTop: 4,
-    borderRadius: 12,
+    borderRadius: 3,
     borderWidth: 1,
-    borderColor: "#E1D9F0",
+    borderColor: C.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
     color: C.text,
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
   },
   row: { flexDirection: "row", gap: 8, marginTop: 12 },
   primaryBtn: {
@@ -499,46 +575,29 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: C.purple,
+    borderRadius: 3,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
   },
-  primaryBtnText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  primaryBtnText: { color: C.onAccent, fontFamily: "Barlow_600SemiBold", fontSize: 13 },
   outlineBtn: {
     flex: 1,
-    borderRadius: 999,
+    borderRadius: 3,
     borderWidth: 1,
-    borderColor: C.dim,
+    borderColor: C.border,
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 9,
     paddingHorizontal: 12,
   },
-  outlineBtnText: { color: C.dim, fontWeight: "500", fontSize: 13 },
+  outlineBtnText: { color: C.dim, fontFamily: "Barlow_500Medium", fontSize: 13 },
   dangerBtn: {
     flex: 1,
-    borderRadius: 999,
-    backgroundColor: C.dangerBg,
+    borderRadius: 3,
+    backgroundColor: C.dangerBg, experimental_backgroundImage: undefined,
     justifyContent: "center",
     alignItems: "center",
     paddingVertical: 9,
     paddingHorizontal: 12,
   },
-  dangerBtnText: { color: C.dangerTxt, fontWeight: "600", fontSize: 13 },
-  debugBox: {
-    marginTop: 16,
-    padding: 10,
-    borderRadius: 10,
-    backgroundColor: "#EEEAF8",
-    alignSelf: "stretch",
-  },
-  debugTitle: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: C.dim,
-    marginBottom: 4,
-  },
-  debugText: {
-    fontSize: 11,
-    color: C.dim,
-  },
+  dangerBtnText: { color: C.danger, fontFamily: "Barlow_600SemiBold", fontSize: 13 },
 });

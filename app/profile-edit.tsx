@@ -2,30 +2,30 @@
 import React, { useEffect, useState } from "react";
 import {
   View,
-  Text,
-  TextInput,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   Alert,
   Image,
-  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { ref as dbRef, get, set, update } from "firebase/database";
+import { ref as dbRef, get, update } from "firebase/database";
 import { rtdb } from "../firebaseConfig";
 import { useAuth } from "../hooks/useAuth";
+import { postScreenshot } from "../utils/screenshotServer";
+import { OwnerCheck } from "../components/OwnerCheck";
+import {
+  getMlBadge,
+  MlBadgeLevel,
+  cleanMlInput,
+  isValidMlId,
+  isValidServerId,
+} from "../utils/mlVerification";
 import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  textDim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-};
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text";
 
 const RANK_OPTIONS = [
   "",
@@ -43,13 +43,12 @@ const RANK_OPTIONS = [
 
 const ROLE_OPTIONS = ["", "Jungler", "Midlaner", "Explaner", "Goldlaner", "Roamer"];
 
-// your laptop/PC IP
-const SERVER_BASE =
-  Platform.OS === "android" || Platform.OS === "ios"
-    ? "http://192.168.0.13:3000"
-    : "http://localhost:3000";
+// Profile photos are stored in the database as data URLs, so keep them small
+const AVATAR_QUALITY = 0.3;
 
 export default function ProfileEdit() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const { user } = useAuth();
 
@@ -63,8 +62,11 @@ export default function ProfileEdit() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [role, setRole] = useState("");
   const [mlScreenshotUri, setMlScreenshotUri] = useState("");
-  const [mlVerified, setMlVerified] = useState(false);
+  const [mlServerId, setMlServerId] = useState("");
+  const [badge, setBadge] = useState<MlBadgeLevel>(null);
+  const mlVerified = badge !== null;
   const [verifying, setVerifying] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   // stats + fav heroes
   const [mlStatsCurrent, setMlStatsCurrent] = useState<{
@@ -85,23 +87,29 @@ export default function ProfileEdit() {
   useEffect(() => {
     const load = async () => {
       if (!user) return;
-      const snap = await get(dbRef(rtdb, `profiles/${user.uid}`));
-      if (snap.exists()) {
-        const p = snap.val();
-        setDisplayName(p.displayName || "");
-        setMlRank(p.mlRank || "");
-        setHighestRank(p.highestRank || "");
-        setMlId(p.mlId || "");
-        setSquad(p.squad || "");
-        setBio(p.bio || "");
-        setAvatarUrl(p.avatarUrl || "");
-        setRole(p.role || "");
-        setMlScreenshotUri(p.mlScreenshotUri || "");
-        setMlVerified(p.mlVerified || false);
+      try {
+        const snap = await get(dbRef(rtdb, `profiles/${user.uid}`));
+        if (snap.exists()) {
+          const p = snap.val();
+          setDisplayName(p.displayName || "");
+          setMlRank(p.mlRank || "");
+          setHighestRank(p.highestRank || "");
+          setMlId(p.mlId || "");
+          setSquad(p.squad || "");
+          setBio(p.bio || "");
+          setAvatarUrl(p.avatarUrl || "");
+          setRole(p.role || "");
+          setMlServerId(p.mlServerId || "");
+          setBadge(getMlBadge(p));
 
-        if (p.mlStats?.current) setMlStatsCurrent(p.mlStats.current);
-        if (p.mlStats?.all) setMlStatsAll(p.mlStats.all);
-        if (Array.isArray(p.mlFavouriteHeroes)) setMlFavHeroes(p.mlFavouriteHeroes);
+          if (p.mlStats?.current) setMlStatsCurrent(p.mlStats.current);
+          if (p.mlStats?.all) setMlStatsAll(p.mlStats.all);
+          if (Array.isArray(p.mlFavouriteHeroes)) setMlFavHeroes(p.mlFavouriteHeroes);
+        }
+        setLoaded(true);
+      } catch (e) {
+        console.log("profile-edit load error", e);
+        Alert.alert("Error", "Could not load your profile. Go back and try again.");
       }
     };
     load();
@@ -115,10 +123,19 @@ export default function ProfileEdit() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: AVATAR_QUALITY,
+      base64: true,
     });
     if (!result.canceled) {
-      setAvatarUrl(result.assets[0].uri);
+      // A phone file path only works on this phone; save the image data instead
+      const b64 = result.assets[0].base64;
+      if (!b64) {
+        Alert.alert("Error", "Could not read the image.");
+        return;
+      }
+      setAvatarUrl(`data:image/jpeg;base64,${b64}`);
     }
   };
 
@@ -128,52 +145,55 @@ export default function ProfileEdit() {
       Alert.alert("Verify failed", "No image data to send.");
       return;
     }
+    if (!user) return;
+    const { mlId: typedId, serverId: typedServer } = cleanMlInput(mlId, mlServerId);
+    if (!isValidMlId(typedId) || !isValidServerId(typedServer)) {
+      Alert.alert(
+        "Check your IDs",
+        "On your MLBB profile it reads like ID: 123456789 (1234).\n\n" +
+          "ML ID is the long number. Server ID is the short number in brackets.\n\n" +
+          `You have: ML ID "${mlId}", Server ID "${mlServerId}".`
+      );
+      return;
+    }
+    setMlId(typedId);
+    setMlServerId(typedServer);
     try {
       setVerifying(true);
-      const res = await fetch(`${SERVER_BASE}/verifyMlId`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: base64, userMlId: mlId }),
+      const data = await postScreenshot("/verifyMlId", user, {
+        imageBase64: base64,
+        userMlId: typedId,
+        userServerId: typedServer,
       });
-      const data = await res.json();
       console.log("vision server response:", data);
 
-      if (!res.ok) {
-        throw new Error(data?.error || "Server error");
-      }
+      // The server saves the result itself; save the ID and server it checked
+      // so the profile matches what was verified
+      await update(dbRef(rtdb, `profiles/${user.uid}`), {
+        mlId: typedId,
+        mlServerId: typedServer,
+      });
+      const fresh = await get(dbRef(rtdb, `profiles/${user.uid}`));
+      setBadge(getMlBadge(fresh.val()));
 
-      // if server found an id, reflect it in UI
-      if (data.detectedMlId) {
-        setMlId(String(data.detectedMlId));
-      }
-
-      // update local state
-      setMlVerified(!!data.verified);
-
-      // 🔥 write to Firebase immediately so profile screen can read it
-      if (user) {
-        await update(dbRef(rtdb, `profiles/${user.uid}`), {
-          mlVerified: !!data.verified,
-          // store what we actually saw on screenshot, good for debug
-          detectedMlId: data.detectedMlId ?? null,
-          // keep user's mlId in sync if server successfully read it
-          ...(data.detectedMlId ? { mlId: String(data.detectedMlId) } : {}),
-        });
-      }
-
-      if (!data.verified && data.detectedMlId) {
+      if (data.reason === "claimed") {
+        Alert.alert(
+          "ID already in use",
+          "Another account has verified this ML ID. If it's yours, use Owner verified below."
+        );
+      } else if (!data.verified) {
         Alert.alert(
           "Not matched",
-          `Screenshot shows ID: ${data.detectedMlId}, but you typed: ${mlId}`
+          data.detectedMlId
+            ? `Screenshot shows ID ${data.detectedMlId}${
+                data.detectedServerId ? ` (${data.detectedServerId})` : ""
+              }, but you typed ${typedId} (${typedServer}).`
+            : "Could not read an ML ID. Upload a full, unedited screenshot of your profile page."
         );
       }
     } catch (err: any) {
       console.log("verify error:", err);
-      Alert.alert(
-        "Verify failed",
-        "Could not reach server at 192.168.0.13:3000. Make sure phone and laptop are on the same Wi-Fi and server is running."
-      );
-      setMlVerified(false);
+      Alert.alert("Verify failed", err?.message || "Server error.");
     } finally {
       setVerifying(false);
     }
@@ -187,7 +207,7 @@ export default function ProfileEdit() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
+      quality: 1,
       base64: true,
     });
     if (!result.canceled) {
@@ -200,18 +220,8 @@ export default function ProfileEdit() {
   };
 
   // helper to call server
-  const uploadStatsToServer = async (base64: string) => {
-    const res = await fetch(`${SERVER_BASE}/readStats`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ imageBase64: base64 }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error || "server error");
-    }
-    return data;
-  };
+  const uploadStatsToServer = (base64: string) =>
+    postScreenshot("/readStats", user, { imageBase64: base64 });
 
   // 1) CURRENT SEASON button
   const pickCurrentStatsScreenshot = async () => {
@@ -250,7 +260,7 @@ export default function ProfileEdit() {
       }
     } catch (err: any) {
       console.log("current stats upload err:", err);
-      Alert.alert("Failed", "Could not read CURRENT season statistics from screenshot.");
+      Alert.alert("Failed", err?.message || "Could not read CURRENT season statistics from screenshot.");
     }
   };
 
@@ -291,7 +301,7 @@ export default function ProfileEdit() {
       }
     } catch (err: any) {
       console.log("all stats upload err:", err);
-      Alert.alert("Failed", "Could not read ALL SEASONS statistics from screenshot.");
+      Alert.alert("Failed", err?.message || "Could not read ALL SEASONS statistics from screenshot.");
     }
   };
 
@@ -311,15 +321,10 @@ export default function ProfileEdit() {
     const asset = result.assets[0];
 
     try {
-      const res = await fetch(`${SERVER_BASE}/readFavoriteHeroes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: asset.base64 }),
+      const data = await postScreenshot("/readFavoriteHeroes", user, {
+        imageBase64: asset.base64,
       });
-      const data = await res.json();
       console.log("fav heroes ocr:", data);
-
-      if (!res.ok) throw new Error(data?.error || "server error");
 
       const heroes = Array.isArray(data.heroes)
         ? data.heroes.map((h: any) => ({
@@ -338,25 +343,29 @@ export default function ProfileEdit() {
       }
     } catch (err: any) {
       console.log("fav heroes upload err:", err);
-      Alert.alert("Failed", "Could not read favourite heroes from screenshot.");
+      Alert.alert("Failed", err?.message || "Could not read favourite heroes from screenshot.");
     }
   };
 
   const handleSave = async () => {
     if (!user) return;
+    if (!loaded) {
+      Alert.alert("Please wait", "Your profile is still loading.");
+      return;
+    }
     setSaving(true);
     try {
-      await set(dbRef(rtdb, `profiles/${user.uid}`), {
+      // update (not set) so server-owned fields like mlVerified are kept
+      await update(dbRef(rtdb, `profiles/${user.uid}`), {
         displayName,
         mlRank,
         highestRank,
         mlId,
+        mlServerId,
         squad,
         bio,
         avatarUrl,
         role,
-        mlScreenshotUri,
-        mlVerified,
         mlStats: {
           current: mlStatsCurrent,
           all: mlStatsAll,
@@ -378,16 +387,16 @@ export default function ProfileEdit() {
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={s.topBar}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={handleSave}
-          style={[s.saveBtn, saving && { opacity: 0.6 }]}
-          disabled={saving}
+          style={[s.saveBtn, (saving || !loaded) && { opacity: 0.6 }]}
+          disabled={saving || !loaded}
         >
-          <Ionicons name="save-outline" size={18} color="#fff" />
+          <Ionicons name="save-outline" size={18} color={C.onAccent} />
           <Text style={s.saveTxt}>{saving ? "Saving…" : "Save"}</Text>
         </TouchableOpacity>
       </View>
@@ -398,35 +407,40 @@ export default function ProfileEdit() {
             <Image source={{ uri: avatarUrl }} style={s.avatarImg} />
           ) : (
             <View style={s.avatarPlaceholder}>
-              <Ionicons name="person-outline" size={44} color={C.purple} />
+              <Ionicons name="person-outline" size={44} color={C.accent} />
             </View>
           )}
         </View>
         <TouchableOpacity onPress={pickAvatar} style={s.photoBtn}>
-          <Ionicons name="image-outline" size={16} color="#fff" />
+          <Ionicons name="image-outline" size={16} color={C.onAccent} />
           <Text style={s.photoBtnTxt}>Change photo</Text>
         </TouchableOpacity>
       </View>
 
       <View style={s.card}>
-        <Text style={s.label}>ML Profile Screenshot (for auto verify)</Text>
+        <Text style={s.label}>ML profile screenshot (full screen, unedited)</Text>
         <TouchableOpacity onPress={pickMlScreenshot} style={s.uploadBox}>
           {mlScreenshotUri ? (
             <Image source={{ uri: mlScreenshotUri }} style={s.uploadImg} />
           ) : (
             <View style={{ alignItems: "center" }}>
-              <Ionicons name="cloud-upload-outline" size={32} color={C.textDim} />
-              <Text style={{ color: C.textDim, marginTop: 4 }}>
+              <Ionicons name="cloud-upload-outline" size={32} color={C.dim} />
+              <Text style={{ color: C.dim, marginTop: 4 }}>
                 Tap to upload ML screenshot
               </Text>
             </View>
           )}
         </TouchableOpacity>
         {verifying ? (
-          <Text style={{ color: "#f59e0b", marginTop: 6 }}>Verifying ML profile...</Text>
-        ) : mlVerified ? (
-          <Text style={{ color: "#22c55e", marginTop: 6 }}>Verified ✅</Text>
+          <Text style={{ color: C.warn, marginTop: 6 }}>Verifying ML profile...</Text>
+        ) : badge ? (
+          <Text style={{ color: C.success, marginTop: 6 }}>
+            {badge === "owner" ? "Owner verified" : "Screenshot checked"}
+          </Text>
         ) : null}
+        {!!user && badge !== "owner" && (
+          <OwnerCheck uid={user.uid} name={displayName} mlId={mlId} serverId={mlServerId} />
+        )}
       </View>
 
       <View style={s.card}>
@@ -436,12 +450,12 @@ export default function ProfileEdit() {
           value={displayName}
           onChangeText={setDisplayName}
           placeholder="Your in-game name"
-          placeholderTextColor={C.textDim}
+          placeholderTextColor={C.dim}
         />
 
         <Text style={[s.label, { marginTop: 16 }]}>Current ML rank</Text>
         <View style={s.pickerWrap}>
-          <Picker selectedValue={mlRank} onValueChange={setMlRank} enabled={!mlVerified}>
+          <Picker style={{ color: C.text }} dropdownIconColor={C.accent} selectedValue={mlRank} onValueChange={setMlRank} enabled={!mlVerified}>
             {RANK_OPTIONS.map((r) => (
               <Picker.Item key={r} label={r || "Select rank"} value={r} />
             ))}
@@ -450,7 +464,7 @@ export default function ProfileEdit() {
 
         <Text style={[s.label, { marginTop: 16 }]}>Highest rank</Text>
         <View style={s.pickerWrap}>
-          <Picker selectedValue={highestRank} onValueChange={setHighestRank} enabled={!mlVerified}>
+          <Picker style={{ color: C.text }} dropdownIconColor={C.accent} selectedValue={highestRank} onValueChange={setHighestRank} enabled={!mlVerified}>
             {RANK_OPTIONS.map((r) => (
               <Picker.Item key={r} label={r || "Select highest rank"} value={r} />
             ))}
@@ -463,8 +477,19 @@ export default function ProfileEdit() {
           value={mlId}
           onChangeText={setMlId}
           editable={!mlVerified}
+          keyboardType="number-pad"
           placeholder="e.g. 133786686"
-          placeholderTextColor={C.textDim}
+          placeholderTextColor={C.dim}
+        />
+
+        <Text style={[s.label, { marginTop: 16 }]}>Server ID</Text>
+        <TextInput
+          style={[s.input, mlVerified && { opacity: 0.6 }]}
+          value={mlServerId}
+          onChangeText={setMlServerId}
+          editable={!mlVerified}
+          keyboardType="number-pad"
+          placeholder="The number in brackets, e.g. 2680"
         />
 
         <Text style={[s.label, { marginTop: 16 }]}>Squad / team</Text>
@@ -473,12 +498,12 @@ export default function ProfileEdit() {
           value={squad}
           onChangeText={setSquad}
           placeholder="Your squad name"
-          placeholderTextColor={C.textDim}
+          placeholderTextColor={C.dim}
         />
 
         <Text style={[s.label, { marginTop: 16 }]}>Role</Text>
         <View style={s.pickerWrap}>
-          <Picker selectedValue={role} onValueChange={setRole}>
+          <Picker style={{ color: C.text }} dropdownIconColor={C.accent} selectedValue={role} onValueChange={setRole}>
             {ROLE_OPTIONS.map((r) => (
               <Picker.Item key={r} label={r || "Select role"} value={r} />
             ))}
@@ -491,12 +516,12 @@ export default function ProfileEdit() {
 
         <View style={{ gap: 10 }}>
           <TouchableOpacity onPress={pickCurrentStatsScreenshot} style={s.uploadBtn}>
-            <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
+            <Ionicons name="cloud-upload-outline" size={16} color={C.onAccent} />
             <Text style={s.uploadBtnTxt}>Pick CURRENT season image</Text>
           </TouchableOpacity>
 
           <TouchableOpacity onPress={pickAllStatsScreenshot} style={s.uploadBtn}>
-            <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
+            <Ionicons name="cloud-upload-outline" size={16} color={C.onAccent} />
             <Text style={s.uploadBtnTxt}>Pick ALL SEASONS image</Text>
           </TouchableOpacity>
         </View>
@@ -508,7 +533,7 @@ export default function ProfileEdit() {
 
         <Text style={[s.label, { marginTop: 16 }]}>Favourite heroes screenshot</Text>
         <TouchableOpacity onPress={pickFavHeroesScreenshot} style={s.uploadBtn}>
-          <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
+          <Ionicons name="cloud-upload-outline" size={16} color={C.onAccent} />
           <Text style={s.uploadBtnTxt}>Pick favourite heroes image</Text>
         </TouchableOpacity>
         <Text style={s.miniText}>
@@ -523,7 +548,7 @@ export default function ProfileEdit() {
           value={bio}
           onChangeText={setBio}
           placeholder="Tell others about you"
-          placeholderTextColor={C.textDim}
+          placeholderTextColor={C.dim}
           multiline
         />
       </View>
@@ -531,8 +556,9 @@ export default function ProfileEdit() {
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   topBar: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -541,23 +567,23 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 3, color: C.purple, fontWeight: "500" },
+  backTxt: { marginLeft: 3, color: C.accent, fontFamily: "Barlow_500Medium" },
   saveBtn: {
     flexDirection: "row",
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
     alignItems: "center",
     gap: 5,
   },
-  saveTxt: { color: "#fff", fontWeight: "500" },
+  saveTxt: { color: C.onAccent, fontFamily: "Barlow_500Medium" },
   photoCard: { marginHorizontal: 18, marginTop: 14, alignItems: "center" },
   avatarWrap: {
     width: 120,
     height: 120,
     borderRadius: 999,
-    backgroundColor: "rgba(172,101,173,0.12)",
+    backgroundColor: C.accentSoft,
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden",
@@ -566,37 +592,37 @@ const s = StyleSheet.create({
   avatarPlaceholder: { width: 120, height: 120, justifyContent: "center", alignItems: "center" },
   photoBtn: {
     flexDirection: "row",
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
     gap: 5,
     marginTop: 10,
   },
-  photoBtnTxt: { color: "#fff", fontWeight: "500" },
+  photoBtnTxt: { color: C.onAccent, fontFamily: "Barlow_500Medium" },
   card: {
     backgroundColor: C.card,
     marginHorizontal: 18,
     marginTop: 16,
-    borderRadius: 14,
+    borderRadius: 3,
     padding: 16,
   },
-  label: { color: C.text, fontWeight: "500", marginBottom: 6 },
+  label: { color: C.text, fontFamily: "Barlow_500Medium", marginBottom: 6 },
   input: {
-    backgroundColor: "#F1F1F1",
-    borderRadius: 10,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: C.text,
   },
   pickerWrap: {
-    borderRadius: 10,
+    borderRadius: 3,
     overflow: "hidden",
-    backgroundColor: "#F1F1F1",
+    backgroundColor: C.cardAlt,
   },
   uploadBox: {
-    backgroundColor: "#F1F1F1",
-    borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     height: 140,
     alignItems: "center",
     justifyContent: "center",
@@ -605,14 +631,14 @@ const s = StyleSheet.create({
   uploadImg: { width: "100%", height: "100%" },
   uploadBtn: {
     flexDirection: "row",
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: 3,
     gap: 6,
     alignItems: "center",
     alignSelf: "flex-start",
   },
-  uploadBtnTxt: { color: "#fff", fontWeight: "500" },
-  miniText: { color: C.textDim, fontSize: 12, marginTop: 4 },
+  uploadBtnTxt: { color: C.onAccent, fontFamily: "Barlow_500Medium" },
+  miniText: { color: C.dim, fontSize: 12, marginTop: 4 },
 });

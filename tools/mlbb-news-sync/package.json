@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "type": "module",
   "dependencies": {
+    "cheerio": "^1.0.0",
     "firebase-admin": "^12.0.0",
-    "cheerio": "^1.0.0"
+    "puppeteer": "^24.43.1"
   }
 }

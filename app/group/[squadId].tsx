@@ -2,7 +2,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ActivityIndicator,
   TouchableOpacity,
@@ -12,17 +11,11 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAuth } from "../../hooks/useAuth";
-import { ref, get, update } from "firebase/database";
+import { ref, get, set, update } from "firebase/database";
 import { rtdb } from "../../firebaseConfig";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  textDim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-  chipBg: "#F1EDFF",
-};
+import { notifySquadJoinAccepted } from "../../utils/notifications";
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text } from "../../components/ui/Text"; // 👈 NEW
 
 type SquadMemberMeta = {
   role?: "leader" | "member";
@@ -31,7 +24,7 @@ type SquadMemberMeta = {
 type SquadData = {
   name: string;
   tier?: string; // AMATEUR, SEMI PRO, etc
-  leaderId: string;
+  leaderUid: string;
   members?: Record<string, SquadMemberMeta>;
   requests?: Record<string, { message?: string }>;
 };
@@ -49,6 +42,8 @@ type RosterMember = {
 };
 
 export default function SquadDetailScreen() {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   const { squadId } = useLocalSearchParams<{ squadId: string }>();
   const { user } = useAuth();
   const router = useRouter();
@@ -57,9 +52,9 @@ export default function SquadDetailScreen() {
   const [saving, setSaving] = useState(false);
   const [squad, setSquad] = useState<SquadData | null>(null);
   const [requests, setRequests] = useState<JoinRequest[]>([]);
-  const [roster, setRoster] = useState<RosterMember[]>([]); // ✅ NEW: enriched roster
+  const [roster, setRoster] = useState<RosterMember[]>([]); // enriched roster
 
-  const isLeader = !!user && !!squad && squad.leaderId === user.uid;
+  const isLeader = !!user && !!squad && squad.leaderUid === user.uid;
 
   const loadRosterProfiles = useCallback(
     async (members: Record<string, SquadMemberMeta> | undefined) => {
@@ -68,7 +63,9 @@ export default function SquadDetailScreen() {
         return;
       }
 
-      const entries = Object.entries(members) as [string, SquadMemberMeta][];
+      const entries = Object.entries(
+        members
+      ) as [string, SquadMemberMeta][];
 
       const fullRoster: RosterMember[] = await Promise.all(
         entries.map(async ([uid, meta]) => {
@@ -86,7 +83,10 @@ export default function SquadDetailScreen() {
                 role?: string;
               };
 
-              if (profile.displayName && profile.displayName.trim() !== "") {
+              if (
+                profile.displayName &&
+                profile.displayName.trim() !== ""
+              ) {
                 displayName = profile.displayName.trim();
               }
               if (profile.role && profile.role.trim() !== "") {
@@ -113,7 +113,9 @@ export default function SquadDetailScreen() {
           }
 
           const squadRole =
-            meta.role?.toLowerCase() === "leader" ? "Leader" : "Member";
+            meta.role?.toLowerCase() === "leader"
+              ? "Leader"
+              : "Member";
 
           return {
             uid,
@@ -152,7 +154,7 @@ export default function SquadDetailScreen() {
         : [];
       setRequests(reqs);
 
-      // ✅ NEW: load roster with profile names & roles
+      // load roster with profile names & roles
       await loadRosterProfiles(data.members || {});
     } catch (e) {
       console.log("load squad error", e);
@@ -166,7 +168,10 @@ export default function SquadDetailScreen() {
     loadSquad();
   }, [loadSquad]);
 
-  const handleRespondToRequest = async (requestUid: string, accept: boolean) => {
+  const handleRespondToRequest = async (
+    requestUid: string,
+    accept: boolean
+  ) => {
     if (!squadId || !user || !isLeader) return;
 
     setSaving(true);
@@ -177,14 +182,22 @@ export default function SquadDetailScreen() {
       const updates: any = {};
       updates[`requests/${requestUid}`] = null;
       if (accept) {
-        updates[`members/${requestUid}`] = { role: "member" };
-        // you probably also update /userSquads here in your existing code – keep that
+        updates[`members/${requestUid}`] = {
+          role: "Member",
+          joinedAt: Date.now(),
+        };
       }
 
       await update(squadRef, updates);
+      if (accept) {
+        await set(ref(rtdb, `userSquads/${requestUid}/${squadId}`), {
+          role: "Member",
+        });
+      }
 
-      // local state updates (keep existing logic if you had it, this is just the basic one)
-      setRequests((prev) => prev.filter((r) => r.uid !== requestUid));
+      setRequests((prev) =>
+        prev.filter((r) => r.uid !== requestUid)
+      );
 
       if (accept) {
         const newMembers = {
@@ -199,8 +212,15 @@ export default function SquadDetailScreen() {
 
         setSquad(newSquad);
 
-        // ✅ reload roster so the new member shows with username + role
+        // reload roster so the new member shows with username + role
         await loadRosterProfiles(newMembers);
+
+        // 🔔 Notify player that their request was accepted (detail screen path)
+        await notifySquadJoinAccepted({
+          playerUid: requestUid,
+          squadId: String(squadId),
+          squadName: squad?.name,
+        });
       }
     } catch (e) {
       console.log("respond request error", e);
@@ -212,9 +232,18 @@ export default function SquadDetailScreen() {
 
   if (loading || !squad) {
     return (
-      <View style={[styles.container, { justifyContent: "center" }]}>
-        <ActivityIndicator color={C.purple} />
-        <Text style={{ marginTop: 8, color: C.textDim }}>Loading squad…</Text>
+      <View
+        style={[
+          styles.container,
+          { justifyContent: "center" },
+        ]}
+      >
+        <ActivityIndicator color={C.accent} />
+        <Text
+          style={{ marginTop: 8, color: C.dim }}
+        >
+          Loading squad…
+        </Text>
       </View>
     );
   }
@@ -229,14 +258,25 @@ export default function SquadDetailScreen() {
     >
       {/* top bar */}
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backBtn}
+        >
+          <Ionicons
+            name="chevron-back"
+            size={22}
+            color={C.accent}
+          />
           <Text style={styles.backTxt}>Back</Text>
         </TouchableOpacity>
 
         {isLeader && (
           <View style={styles.leaderPill}>
-            <Ionicons name="shield-checkmark-outline" size={16} color="#fff" />
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={16}
+              color={C.onAccent}
+            />
             <Text style={styles.leaderPillText}>Leader</Text>
           </View>
         )}
@@ -244,10 +284,21 @@ export default function SquadDetailScreen() {
 
       {/* header card */}
       <View style={styles.headerCard}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+          }}
+        >
           <View style={{ flex: 1 }}>
             <Text style={styles.squadName}>{squad.name}</Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
               {squad.tier && (
                 <View style={styles.tierChip}>
                   <Text style={styles.tierChipText}>
@@ -256,7 +307,8 @@ export default function SquadDetailScreen() {
                 </View>
               )}
               <Text style={styles.membersMeta}>
-                {membersCount} {membersCount === 1 ? "member" : "members"} ·{" "}
+                {membersCount}{" "}
+                {membersCount === 1 ? "member" : "members"} ·{" "}
                 {pendingCount} pending
               </Text>
             </View>
@@ -268,44 +320,47 @@ export default function SquadDetailScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Roster</Text>
 
-       <View style={styles.rosterRow}>
-  {roster.map((m) => (
-    <TouchableOpacity
-      key={m.uid}
-      style={styles.memberCard}
-      activeOpacity={0.7}
-      onPress={() =>
-        router.push({
-          pathname: "/profile-view/[uid]",
-          params: { uid: m.uid },
-        })
-      }
-    >
-      <Text style={styles.memberName}>{m.displayName}</Text>
-      <Text style={styles.memberGameRole}>{m.playerRole}</Text>
+        <View style={styles.rosterRow}>
+          {roster.map((m) => (
+            <TouchableOpacity
+              key={m.uid}
+              style={styles.memberCard}
+              activeOpacity={0.7}
+              onPress={() =>
+                router.push({
+                  pathname: "/profile-view/[uid]",
+                  params: { uid: m.uid },
+                })
+              }
+            >
+              <Text style={styles.memberName}>{m.displayName}</Text>
+              <Text style={styles.memberGameRole}>
+                {m.playerRole}
+              </Text>
 
-      <View
-        style={[
-          styles.memberRoleChip,
-          m.squadRole === "Leader" && styles.memberRoleChipLeader,
-        ]}
-      >
-        <Text
-          style={[
-            styles.memberRoleChipText,
-            m.squadRole === "Leader" && styles.memberRoleChipLeaderText,
-          ]}
-        >
-          {m.squadRole}
-        </Text>
-      </View>
-    </TouchableOpacity>
-  ))}
-  {roster.length === 0 && (
-    <Text style={styles.emptyText}>No members yet.</Text>
-  )}
-</View>
-
+              <View
+                style={[
+                  styles.memberRoleChip,
+                  m.squadRole === "Leader" &&
+                    styles.memberRoleChipLeader,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.memberRoleChipText,
+                    m.squadRole === "Leader" &&
+                      styles.memberRoleChipLeaderText,
+                  ]}
+                >
+                  {m.squadRole}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+          {roster.length === 0 && (
+            <Text style={styles.emptyText}>No members yet.</Text>
+          )}
+        </View>
       </View>
 
       {/* requests section */}
@@ -313,33 +368,53 @@ export default function SquadDetailScreen() {
         <Text style={styles.sectionTitle}>Requests</Text>
 
         {requests.length === 0 && (
-          <Text style={styles.emptyText}>No requests right now.</Text>
+          <Text style={styles.emptyText}>
+            No requests right now.
+          </Text>
         )}
 
         {requests.map((req) => (
           <View key={req.uid} style={styles.requestCard}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.requestTitle}>{req.uid.slice(0, 8)}...</Text>
+              <Text style={styles.requestTitle}>
+                {req.uid.slice(0, 8)}...
+              </Text>
               {req.message ? (
-                <Text style={styles.requestMessage}>{req.message}</Text>
+                <Text style={styles.requestMessage}>
+                  {req.message}
+                </Text>
               ) : null}
             </View>
 
             {isLeader && (
               <View style={styles.requestActions}>
                 <TouchableOpacity
-                  style={[styles.reqBtn, styles.reqBtnAccept]}
+                  style={[
+                    styles.reqBtn,
+                    styles.reqBtnAccept,
+                  ]}
                   disabled={saving}
-                  onPress={() => handleRespondToRequest(req.uid, true)}
+                  onPress={() =>
+                    handleRespondToRequest(req.uid, true)
+                  }
                 >
-                  <Text style={styles.reqBtnTextAccept}>Accept</Text>
+                  <Text style={styles.reqBtnTextAccept}>
+                    Accept
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.reqBtn, styles.reqBtnReject]}
+                  style={[
+                    styles.reqBtn,
+                    styles.reqBtnReject,
+                  ]}
                   disabled={saving}
-                  onPress={() => handleRespondToRequest(req.uid, false)}
+                  onPress={() =>
+                    handleRespondToRequest(req.uid, false)
+                  }
                 >
-                  <Text style={styles.reqBtnTextReject}>Reject</Text>
+                  <Text style={styles.reqBtnTextReject}>
+                    Reject
+                  </Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -350,10 +425,11 @@ export default function SquadDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (C: Theme) =>
+  StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: C.bg,
+    backgroundColor: "transparent",
   },
   topBar: {
     flexDirection: "row",
@@ -364,51 +440,59 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 3, color: C.purple, fontWeight: "500" },
+  backTxt: {
+    marginLeft: 3,
+    color: C.accent,
+    fontFamily: "Barlow_500Medium",
+  },
   leaderPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill,
     paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
     gap: 6,
   },
-  leaderPillText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  leaderPillText: {
+    color: C.onAccent,
+    fontFamily: "Barlow_600SemiBold",
+    fontSize: 13,
+  },
   headerCard: {
     backgroundColor: C.card,
     marginHorizontal: 18,
-    borderRadius: 18,
+    borderRadius: 3,
     padding: 18,
   },
   squadName: {
-    fontSize: 20,
-    fontWeight: "700",
+    fontSize: 22,
+    fontFamily: "BarlowCondensed_800ExtraBold_Italic",
     color: C.text,
     marginBottom: 4,
   },
   tierChip: {
-    backgroundColor: C.chipBg,
+    backgroundColor: C.cardAlt,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: 3,
   },
   tierChipText: {
     fontSize: 12,
-    fontWeight: "600",
-    color: C.purple,
+    fontFamily: "Barlow_600SemiBold",
+    color: C.accent,
   },
   membersMeta: {
     fontSize: 13,
-    color: C.textDim,
+    color: C.dim,
   },
   section: {
     marginTop: 18,
     marginHorizontal: 18,
   },
   sectionTitle: {
-    fontSize: 17,
-    fontWeight: "700",
+    fontSize: 19,
+    fontFamily: "BarlowCondensed_700Bold",
     color: C.text,
     marginBottom: 10,
   },
@@ -419,18 +503,18 @@ const styles = StyleSheet.create({
   },
   memberCard: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 12,
     width: "48%",
   },
   memberName: {
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 17,
+    fontFamily: "BarlowCondensed_700Bold",
     color: C.text,
   },
   memberGameRole: {
     fontSize: 13,
-    color: C.textDim,
+    color: C.dim,
     marginTop: 2,
     marginBottom: 8,
   },
@@ -438,28 +522,28 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: C.chipBg,
+    borderRadius: 3,
+    backgroundColor: C.cardAlt,
   },
   memberRoleChipText: {
     fontSize: 12,
-    color: C.purple,
-    fontWeight: "500",
+    color: C.accent,
+    fontFamily: "Barlow_500Medium",
   },
   memberRoleChipLeader: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill,
   },
   memberRoleChipLeaderText: {
-    color: "#fff",
+    color: C.onAccent,
   },
   emptyText: {
     marginTop: 4,
-    color: C.textDim,
+    color: C.dim,
     fontSize: 13,
   },
   requestCard: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 14,
     marginTop: 8,
     flexDirection: "row",
@@ -467,12 +551,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   requestTitle: {
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
     color: C.text,
   },
   requestMessage: {
     fontSize: 13,
-    color: C.textDim,
+    color: C.dim,
     marginTop: 2,
   },
   requestActions: {
@@ -482,22 +566,22 @@ const styles = StyleSheet.create({
   reqBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
   },
   reqBtnAccept: {
-    backgroundColor: "#22c55e33",
+    backgroundColor: C.successBg,
   },
   reqBtnReject: {
-    backgroundColor: "#ef444433",
+    backgroundColor: C.dangerBg, experimental_backgroundImage: undefined,
   },
   reqBtnTextAccept: {
-    color: "#15803d",
+    color: C.success,
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
   },
   reqBtnTextReject: {
-    color: "#b91c1c",
+    color: C.danger,
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
   },
 });

@@ -9,10 +9,8 @@
   "dependencies": {
     "body-parser": "^2.2.0",
     "cors": "^2.8.5",
-    "dotenv": "^17.2.3",
     "express": "^4.21.2",
-    "multer": "^2.0.2",
-    "openai": "^6.8.1",
+    "firebase-admin": "^13.10.0",
     "sharp": "^0.33.5",
     "tesseract.js": "^6.0.1"
   }

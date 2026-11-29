@@ -1,25 +1,24 @@
 // app/org-login.tsx
 import React, { useState } from "react";
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, Alert,
-  KeyboardAvoidingView, Platform,
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth, rtdb } from "../firebaseConfig";
 import { ref, get } from "firebase/database";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#fff",
-  text: "#272838",
-  dim: "#747786",
-  purple: "#AC65AD",
-  border: "rgba(0,0,0,0.05)",
-};
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text";
 
 export default function OrgLogin() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -78,13 +77,13 @@ export default function OrgLogin() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: C.bg }}
+      style={{ flex: 1, backgroundColor: "transparent", experimental_backgroundImage: undefined }}
       behavior={Platform.select({ ios: "padding", android: undefined })}
     >
       <View style={s.container}>
         <View style={s.topBar}>
           <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={s.backTxt}>Back</Text>
           </TouchableOpacity>
         </View>
@@ -128,7 +127,7 @@ export default function OrgLogin() {
             onPress={handleLogin}
             disabled={loading}
           >
-            <Ionicons name="log-in-outline" size={18} color="#fff" />
+            <Ionicons name="log-in-outline" size={18} color={C.onAccent} />
             <Text style={s.btnTxt}>{loading ? "Logging in..." : "Login"}</Text>
           </TouchableOpacity>
         </View>
@@ -137,18 +136,19 @@ export default function OrgLogin() {
   );
 }
 
-const s = StyleSheet.create({
+const makeS = (C: Theme) =>
+  StyleSheet.create({
   container: { flex: 1, padding: 18 },
   topBar: { height: 42, justifyContent: "center" },
   backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.purple, fontSize: 14 },
-  card: { backgroundColor: C.card, borderRadius: 18, padding: 16, marginTop: 10 },
-  title: { fontSize: 20, fontWeight: "700", color: C.text },
+  backTxt: { color: C.accent, fontSize: 14 },
+  card: { backgroundColor: C.card, borderRadius: 3, padding: 16, marginTop: 10 },
+  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
   subtitle: { color: C.dim, fontSize: 13, marginTop: 4, marginBottom: 20 },
   label: { fontSize: 12, color: C.dim, marginBottom: 4 },
   inputRow: {
-    backgroundColor: "#F3F2F6",
-    borderRadius: 14,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: "row",
@@ -158,14 +158,14 @@ const s = StyleSheet.create({
   },
   input: { flex: 1, fontSize: 15, color: C.text },
   btn: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     height: 46,
-    borderRadius: 14,
+    borderRadius: 3,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
     marginTop: 22,
   },
-  btnTxt: { color: "#fff", fontWeight: "600" },
+  btnTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
 });

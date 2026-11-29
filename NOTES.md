@@ -1,0 +1,118 @@
+# Match-Up project notes
+
+Last updated: 2026-11-29
+
+## Setup
+- Expo SDK 58, React Native 0.88. Needs Node 22.13+ or 24.3+. This PC has Node 26.13.1 (updated 2026-11-28).
+- Start the app with `npx expo start`, then scan the QR code in Expo Go.
+- `database.rules.json` is the copy of the Realtime Database rules. The live rules are edited in the Firebase console, so update this copy whenever they change. It has line breaks inside strings like the console version, so it is not strict JSON.
+- The screenshot server address comes from `EXPO_PUBLIC_SERVER_URL` in a root `.env` file. Without it the app uses the computer running Expo, port 3000.
+- To run the screenshot server locally: `cd server` then `npm start`. It needs `server/serviceAccountKey.json`. Allow Node through Windows Firewall when asked.
+- The screenshot server needs a Firebase service account key at `server/serviceAccountKey.json` (ignored by git) to save ML ID verification. Without it, `/verifyMlId` answers "verification is not set up".
+- News sync: `cd tools/mlbb-news-sync && node sync-mlbb-news.js --dry-run` prints what it would write without touching Firebase.
+
+## Design
+- "Tactical HUD" look with light and dark mode. Mockups: https://claude.ai/artifact/GbQ9TQ5MQavtzaf2qMNmAX
+- Colours, gradients and fonts are all in `theme/index.tsx`. Screens get them with `useTheme()` and `useStyles(makeStyles)`.
+- Use `Text` and `TextInput` from `components/ui/Text`, not from react-native, so text stays readable in both modes.
+- `components/ui` also has the cut-corner shape (`CutBox`), screen gradient and the System/Light/Dark switch.
+- `utils/useCached.ts` shows saved data instantly while fresh data loads. Used on Home and Squads only.
+
+## Database rules
+`database.rules.json` was rewritten on 2026-11-28 and tested in the Firebase emulator (94 checks, all passed, including the ML ID ownership paths added 2026-11-29). **It is not live until it is pasted into the Firebase console and published.**
+
+What the new rules change:
+
+| Path | Now |
+|---|---|
+| `orgDirectory/$org` | Only the owner (or the creator) can edit or delete. An org name can't be taken over. `ownerUid` can't change. |
+| `activityPosts`, `activityComments` | Only the author (or the creator) can edit or delete. The post author can clear the whole comment thread. Users can't fake a Creator or MPL admin tag. |
+| `matchmaking/posts/$postId` | Only the owner (or the creator) can edit or delete. Members write only their own slot. |
+| `tournaments/$tid` | Only the owner can edit, the creator can delete. Teams write only their own entry, can't mark themselves accepted, can't undo a removal, and can't register after the close date. |
+| `notifications/$uid/$nid` | Anyone can create a new one; only the owner can edit or delete. |
+| `userSquads/$uid/$sid` | Only the user or that squad's leader. |
+| `squads/$id/members/$uid` | Leader, or the member removing themselves (leaving). |
+| `squadsByTier` | Only the squad's leader. |
+| `scrims/$id` | Owner, or the creator deleting. |
+| `profiles/$uid` | `mlVerified`, `verifiedMlId`, `detectedMlId` can only be set by the server. |
+| `bannedUsers/$uid` | Users can read their own ban, so the app can tell them. |
+| All | Size limits on text and image fields. |
+
+Still true:
+- `squads` and `orgDirectory` are readable without logging in (org registration checks if a name is free before the account exists).
+- The rules can't count children, so the 5-player lobby limit is only checked in the app.
+
+Side effects to know about:
+- Nobody can change the owner of an organisation or tournament, not even the creator.
+- Text and images over the size limits are refused (profile photo and org logo 1 MB, post image 2 MB, post text 2,000 characters, comments and bios 1,000). A very large existing profile photo can block saving the profile until it is replaced.
+- Tournaments created before 2026-11-28 close at the start of their close date. New ones stay open until the end of that day.
+- The first news sync run after this change deletes the 464 old test items from `mplUpdates`.
+
+## Open bugs
+None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 but has not been tested on a phone yet.
+
+## Done
+- 2026-11-01: reinstalled dependencies and upgraded to SDK 58.
+- 2026-11-02: added password reset and email verification.
+- 2026-11-02: signup saves the username to `profiles` and no longer asks for birthdate or phone.
+- 2026-11-02: Home loads the newest 20 posts. Home and Scrims refresh when reopened.
+- 2026-11-02: tapping an alert opens the related page.
+- 2026-11-02: removed unused code, packages and the admin debug box. `metro.config.js` excludes `server/` and `tools/`.
+- 2026-11-02: deleted `server/.env`.
+- 2026-11-28: fixed all TypeScript errors; removed unused `hooks/useThemeColor.ts`.
+- 2026-11-28: editing an organisation no longer erases its name, tag, tier or logo.
+- 2026-11-28: organisations can register while logged out; a name already in use is refused.
+- 2026-11-28: squad leaders are recognised on the squad page (`leaderUid`); accepting there also adds the member's `userSquads` link.
+- 2026-11-28: squad member and pending counts are counted live.
+- 2026-11-28: a leader can't leave their own squad (they delete it instead); members can leave.
+- 2026-11-28: profiles show the squad from real membership, so accepted members no longer see "No squad set".
+- 2026-11-28: "View comments" opens the post, so comments, edit and delete work.
+- 2026-11-28: scrim Edit updates the existing scrim. Owners can delete or cancel their scrims.
+- 2026-11-28: lobby owners can delete their own post; editing a lobby no longer drops members who joined meanwhile.
+- 2026-11-28: tournaments can't take more teams than the limit (checked in one transaction), the close date is checked, and withdrawn teams can rejoin. New close dates last until the end of the chosen day.
+- 2026-11-28: profile photos are saved as small images others can see, not phone file paths.
+- 2026-11-28: ML ID verification is done by the server, which checks the user's sign-in and saves the result itself. The badge only shows if the verified ID is the one on the profile.
+- 2026-11-28: the screenshot server address is configurable (`EXPO_PUBLIC_SERVER_URL`).
+- 2026-11-28: saving a profile before it loads is blocked; saving no longer overwrites server-set fields.
+- 2026-11-28: adding a roster player can't overwrite another player.
+- 2026-11-28: every screen keeps clear of notches and the navigation bar (safe area in `app/_layout.tsx`).
+- 2026-11-28: banned users see a "banned" message and are signed out.
+- 2026-11-28: screenshot server chosen to run free on Hugging Face Spaces (sleeps only after 48 hours unused; Render free sleeps after 15 minutes). Added `server/Dockerfile`, `.dockerignore` and a Space `README.md`. The key can come from the `FIREBASE_SERVICE_ACCOUNT` secret. All three screenshot endpoints need a signed-in user and allow 30 calls per user per 10 minutes. Removed `/stats`, `/heroes` and `/debug`, which showed other users' results and screenshot crops. Hero icon links use the server's real address instead of `localhost`.
+- 2026-11-28: news sync uses Google News RSS (Dot Esports blocks scripts with a Cloudflare check), the tier list parser matches the current mlbb.gg page and updates one fixed item (`mplUpdates/tierlist-mlbb-gg`), old test items are deleted on the next run, and a run that finds nothing fails instead of posting a test item. The News screen hides test items. Puppeteer moved from the app into the sync tool.
+
+- 2026-11-29: redesigned every screen (light and dark mode, gradients, Barlow fonts, cut corners). Home rebuilt; Squads restyled. Both now use fast lists and saved data. Theme switch on the player and organisation profiles, quick toggle on Home. Checked with browser screenshots using fake data and an Android build; not yet checked on a phone.
+
+- 2026-11-29: ML ID checks reworked.
+  - Screenshot reading moved to `server/mlid.js`: searches the whole image, needs the exact ID and Server ID, and zooms in on the server number. On generated test images (6 screen shapes) it passed 26 of 27; the old reader passed 11. Not yet tested with real screenshots from other devices.
+  - One ML account per app account (`mlClaims`).
+  - Badges are "Screenshot checked" or "Owner verified". Players need to enter their Server ID; earlier verifications must be redone.
+  - Owner check: the player gets a code on Edit Profile and sends it from inside MLBB to the admin, who approves it on the Admin screen (creator only). Approval removes the ID from anyone else.
+  - Tournaments can require an Owner verified captain.
+
+## Still to improve
+- Teammate ratings and a report button (not built).
+- Owner checks are manual, so they need moderators as the app grows.
+- Other long lists (matchmaking, tournaments, scrims, news, alerts) still draw everything at once and re-download on each visit.
+- The squad pop-up on the Squads screen shows user IDs instead of player names.
+- Post images and photos are still stored inside the database.
+
+## To do by hand
+- [ ] Publish the newest `database.rules.json` (it changed again on 2026-11-29).
+- [ ] On the Admin screen, save your in-game name and ID under "Owner checks" so players know where to send codes.
+- [ ] Try the screenshot check with real screenshots from several phones.
+- [ ] Publish `database.rules.json` in the Firebase console (Realtime Database → Rules). Remove the line breaks inside strings if the console complains.
+- [ ] Create a service account key (Firebase console → Project settings → Service accounts → Generate new private key). For local testing save it as `server/serviceAccountKey.json`.
+- [ ] Host the screenshot server on Hugging Face Spaces (free):
+  1. Create a free account at https://huggingface.co, then New Space → SDK **Docker** → Blank, visibility **Private**.
+  2. Upload everything in `server/` except `node_modules`, `debug` and `serviceAccountKey.json` (Files → Upload, or `git push` to the Space).
+  3. Space Settings → Secrets → add `FIREBASE_SERVICE_ACCOUNT` with the whole key JSON pasted in.
+  4. When it shows Running, open `https://<user>-<space>.hf.space/` and check it says `"ready": true`.
+  5. Add `EXPO_PUBLIC_SERVER_URL=https://<user>-<space>.hf.space` to a `.env` file in the project root and restart `npx expo start`.
+- [x] Update Node: done 2026-11-28 (26.13.1)
+- [ ] Revoke the OpenAI key ending `K80A` at https://platform.openai.com/api-keys
+- [ ] Delete old birthdates and phone numbers from Firestore (`users` collection) if they aren't needed
+- [ ] Test the fixed features on a real phone.
+
+## Decisions needed
+- Images: staying free, so images stay shrunk and stored in the database (decided 2026-11-28).
+- App ID for the stores. Suggested: `com.muhammaduzayr.matchup`.

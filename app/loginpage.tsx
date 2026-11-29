@@ -2,8 +2,6 @@
 import React, { useState } from "react";
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
@@ -12,20 +10,14 @@ import {
 } from "react-native";
 import { useRouter, useSegments } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "../firebaseConfig"; // ✅ correct path
-
-const COLORS = {
-  bg: "#F4F5F9",
-  text: "#161721",
-  textDim: "#757B86",
-  card: "#FFFFFF",
-  purple: "#AC65AD",
-  border: "rgba(0,0,0,0.04)",
-  warn: "#E37B6A",
-};
+import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
+import { auth } from "../firebaseConfig";
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text"; // ✅ correct path
 
 export default function LoginPage() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const segments = useSegments();
 
@@ -36,6 +28,7 @@ export default function LoginPage() {
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
 
   const handleBack = () => {
     if (segments.length <= 1) {
@@ -45,9 +38,30 @@ export default function LoginPage() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    setErr("");
+    setInfo("");
+    if (!email.trim()) {
+      setErr("Enter your email first, then tap Forgot password.");
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setInfo("If that email has an account, a reset link is on its way.");
+    } catch (e: any) {
+      console.log("password reset error", e);
+      setErr(
+        e?.code === "auth/invalid-email"
+          ? "Please enter a valid email."
+          : "Could not send the reset email. Try again."
+      );
+    }
+  };
+
   const handleLogin = async () => {
     if (activeTab !== "email") return;
     setErr("");
+    setInfo("");
     if (!email.trim() || !password.trim()) {
       setErr("Please fill in both email and password.");
       return;
@@ -70,7 +84,7 @@ export default function LoginPage() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: COLORS.bg }}
+      style={{ flex: 1, backgroundColor: "transparent", experimental_backgroundImage: undefined }}
       behavior={Platform.select({ ios: "padding", android: undefined })}
     >
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
@@ -78,7 +92,7 @@ export default function LoginPage() {
           {/* top bar */}
           <View style={s.topBar}>
             <TouchableOpacity onPress={handleBack} style={s.backBtn}>
-              <Ionicons name="chevron-back" size={22} color={COLORS.text} />
+              <Ionicons name="chevron-back" size={22} color={C.text} />
               <Text style={s.backTxt}>Back</Text>
             </TouchableOpacity>
           </View>
@@ -126,14 +140,14 @@ export default function LoginPage() {
                   <Ionicons
                     name="mail-outline"
                     size={18}
-                    color={COLORS.textDim}
+                    color={C.dim}
                     style={{ marginRight: 6 }}
                   />
                   <TextInput
                     value={email}
                     onChangeText={setEmail}
                     placeholder="you@example.com"
-                    placeholderTextColor={COLORS.textDim}
+                    placeholderTextColor={C.dim}
                     autoCapitalize="none"
                     keyboardType="email-address"
                     style={s.input}
@@ -146,14 +160,14 @@ export default function LoginPage() {
                   <Ionicons
                     name="lock-closed-outline"
                     size={18}
-                    color={COLORS.textDim}
+                    color={C.dim}
                     style={{ marginRight: 6 }}
                   />
                   <TextInput
                     value={password}
                     onChangeText={setPassword}
                     placeholder="••••••••"
-                    placeholderTextColor={COLORS.textDim}
+                    placeholderTextColor={C.dim}
                     secureTextEntry={!showPwd}
                     style={s.input}
                   />
@@ -161,10 +175,19 @@ export default function LoginPage() {
                     <Ionicons
                       name={showPwd ? "eye-off-outline" : "eye-outline"}
                       size={18}
-                      color={COLORS.textDim}
+                      color={C.dim}
                     />
                   </TouchableOpacity>
                 </View>
+
+                <TouchableOpacity
+                  onPress={handleForgotPassword}
+                  style={{ alignSelf: "flex-end", marginTop: 8 }}
+                >
+                  <Text style={{ color: C.accent, fontSize: 12 }}>
+                    Forgot password?
+                  </Text>
+                </TouchableOpacity>
               </>
             ) : (
               <>
@@ -173,14 +196,14 @@ export default function LoginPage() {
                   <Ionicons
                     name="call-outline"
                     size={18}
-                    color={COLORS.textDim}
+                    color={C.dim}
                     style={{ marginRight: 6 }}
                   />
                   <TextInput
                     value={phone}
                     onChangeText={setPhone}
                     placeholder="+60 12 345 6789"
-                    placeholderTextColor={COLORS.textDim}
+                    placeholderTextColor={C.dim}
                     keyboardType="phone-pad"
                     style={s.input}
                   />
@@ -192,6 +215,7 @@ export default function LoginPage() {
             )}
 
             {!!err && <Text style={s.errorTxt}>{err}</Text>}
+            {!!info && <Text style={s.infoTxt}>{info}</Text>}
 
             <TouchableOpacity
               style={[
@@ -201,7 +225,7 @@ export default function LoginPage() {
               disabled={loading || activeTab !== "email"}
               onPress={handleLogin}
             >
-              <Ionicons name="log-in-outline" size={18} color="#fff" />
+              <Ionicons name="log-in-outline" size={18} color={C.onAccent} />
               <Text style={s.buttonTxt}>
                 {loading ? "Logging in..." : "Login"}
               </Text>
@@ -215,7 +239,7 @@ export default function LoginPage() {
             </View>
 
             <TouchableOpacity style={s.googleBtn}>
-              <Ionicons name="logo-google" size={18} color="#DB4437" />
+              <Ionicons name="logo-google" size={18} color={C.danger} />
               <Text style={s.googleTxt}>Google</Text>
             </TouchableOpacity>
 
@@ -244,7 +268,8 @@ export default function LoginPage() {
   );
 }
 
-const s = StyleSheet.create({
+const makeS = (C: Theme) =>
+  StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 18,
@@ -261,7 +286,7 @@ const s = StyleSheet.create({
     gap: 4,
   },
   backTxt: {
-    color: COLORS.text,
+    color: C.text,
     fontSize: 14,
   },
   header: {
@@ -269,18 +294,18 @@ const s = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: COLORS.text,
+    fontSize: 30,
+    fontFamily: "BarlowCondensed_800ExtraBold_Italic",
+    color: C.text,
   },
   subtitle: {
     marginTop: 4,
     fontSize: 13,
-    color: COLORS.textDim,
+    color: C.dim,
   },
   card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 18,
+    backgroundColor: C.card,
+    borderRadius: 3,
     padding: 16,
     shadowColor: "#000",
     shadowOpacity: 0.04,
@@ -295,39 +320,39 @@ const s = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
-    backgroundColor: "#F0E9F3",
+    backgroundColor: C.accentSoft,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 3,
     alignItems: "center",
     justifyContent: "center",
   },
   tabBtnActive: {
-    backgroundColor: COLORS.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
   },
   tabBtnDisabled: {
-    backgroundColor: "#E4DFE8",
+    backgroundColor: C.accentSoft, experimental_backgroundImage: undefined,
   },
   tabTxt: {
     fontSize: 13,
-    color: COLORS.textDim,
-    fontWeight: "500",
+    color: C.dim,
+    fontFamily: "Barlow_500Medium",
   },
   tabTxtActive: {
-    color: "#fff",
+    color: C.onAccent,
   },
   tabTxtDisabledTxt: {
-    color: "#8A8290",
+    color: C.dim,
   },
   label: {
     fontSize: 12,
-    color: COLORS.textDim,
+    color: C.dim,
     marginBottom: 6,
   },
   inputRow: {
-    backgroundColor: "#F8F8FA",
+    backgroundColor: C.cardAlt,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
+    borderColor: C.border,
+    borderRadius: 3,
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: "row",
@@ -336,22 +361,28 @@ const s = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 15,
-    color: COLORS.text,
+    color: C.text,
   },
   helper: {
     fontSize: 11,
-    color: COLORS.textDim,
+    color: C.dim,
     marginTop: 4,
   },
   errorTxt: {
     marginTop: 12,
-    color: COLORS.warn,
+    color: C.danger,
+    fontSize: 12,
+    textAlign: "center",
+  },
+  infoTxt: {
+    marginTop: 12,
+    color: C.dim,
     fontSize: 12,
     textAlign: "center",
   },
   button: {
-    backgroundColor: COLORS.purple,
-    borderRadius: 14,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
+    borderRadius: 3,
     height: 50,
     marginTop: 16,
     flexDirection: "row",
@@ -360,9 +391,9 @@ const s = StyleSheet.create({
     gap: 8,
   },
   buttonTxt: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: 16,
+    color: C.onAccent,
+    fontFamily: "BarlowCondensed_700Bold",
+    fontSize: 18,
   },
   orRow: {
     flexDirection: "row",
@@ -373,50 +404,50 @@ const s = StyleSheet.create({
   line: {
     flex: 1,
     height: 1,
-    backgroundColor: "#E4E1E7",
+    backgroundColor: C.cardAlt,
   },
   orTxt: {
     fontSize: 10,
-    color: COLORS.textDim,
-    fontWeight: "600",
+    color: C.dim,
+    fontFamily: "Barlow_600SemiBold",
   },
   googleBtn: {
     marginTop: 14,
     borderWidth: 1,
-    borderColor: "#E4E1E7",
-    borderRadius: 14,
+    borderColor: C.border,
+    borderRadius: 3,
     height: 46,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
   },
   googleTxt: {
     fontSize: 14,
-    color: COLORS.text,
-    fontWeight: "500",
+    color: C.text,
+    fontFamily: "Barlow_500Medium",
   },
   secondaryBtn: {
-    backgroundColor: "#F3E8FF",
-    borderRadius: 14,
+    backgroundColor: C.accentSoft, experimental_backgroundImage: undefined,
+    borderRadius: 3,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
   secondaryTxt: {
-    color: COLORS.purple,
-    fontWeight: "600",
+    color: C.accent,
+    fontFamily: "Barlow_600SemiBold",
     fontSize: 13,
   },
   footer: {
     textAlign: "center",
     marginTop: 18,
-    color: COLORS.textDim,
+    color: C.dim,
     fontSize: 12.5,
   },
   footerLink: {
-    color: COLORS.purple,
-    fontWeight: "600",
+    color: C.accent,
+    fontFamily: "Barlow_600SemiBold",
   },
 });

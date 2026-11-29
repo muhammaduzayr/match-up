@@ -1,7 +1,23 @@
 // app/_layout.tsx
 import React, { useEffect } from "react";
 import { Stack, useSegments, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
+import { useFonts } from "expo-font";
+import {
+  Barlow_400Regular,
+  Barlow_500Medium,
+  Barlow_600SemiBold,
+  Barlow_700Bold,
+} from "@expo-google-fonts/barlow";
+import {
+  BarlowCondensed_700Bold,
+  BarlowCondensed_800ExtraBold,
+  BarlowCondensed_800ExtraBold_Italic,
+} from "@expo-google-fonts/barlow-condensed";
+import { ThemeProvider, useTheme } from "../theme";
+import { ScreenBackground } from "../components/ui/ScreenBackground";
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -12,7 +28,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (loading) return;
 
     const first = (segments[0] as string) || "";
-    const publicRoutes = ["", "index", "loginpage", "signuppage", "org-login"];
+    const publicRoutes = [
+      "",
+      "index",
+      "loginpage",
+      "signuppage",
+      "org-login",
+      "org-register",
+    ];
     const isPublic = publicRoutes.includes(first);
 
     if (!user && !isPublic) {
@@ -34,16 +57,58 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Every screen gets the gradient, and keeps clear of notches and the navigation bar
+function screenLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <ScreenBackground>
+      <SafeAreaView style={{ flex: 1 }}>{children}</SafeAreaView>
+    </ScreenBackground>
+  );
+}
+
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Barlow_400Regular,
+    Barlow_500Medium,
+    Barlow_600SemiBold,
+    Barlow_700Bold,
+    BarlowCondensed_700Bold,
+    BarlowCondensed_800ExtraBold,
+    BarlowCondensed_800ExtraBold_Italic,
+  });
+
+  // the splash screen stays up meanwhile
+  if (!fontsLoaded && !fontError) return null;
+
+  return (
+    <ThemeProvider>
+      <SafeAreaProvider>
+        <AppStack />
+      </SafeAreaProvider>
+    </ThemeProvider>
+  );
+}
+
+function AppStack() {
+  const C = useTheme();
   return (
     <AuthProvider>
+      <StatusBar style={C.mode === "dark" ? "light" : "dark"} />
       <AuthGate>
-        <Stack screenOptions={{ headerShown: false }}>
+        <Stack
+          id={undefined}
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: C.bg },
+          }}
+          screenLayout={screenLayout}
+        >
           {/* public */}
           <Stack.Screen name="index" />
           <Stack.Screen name="loginpage" />
           <Stack.Screen name="signuppage" />
           <Stack.Screen name="org-login" />
+          <Stack.Screen name="alerts/index" />
 
           {/* org */}
           <Stack.Screen name="org-profile" />
@@ -64,7 +129,6 @@ export default function RootLayout() {
 
           {/* squads (adjust to group/groups based on your folder) */}
           <Stack.Screen name="group/index" />
-          <Stack.Screen name="group/new" />
           <Stack.Screen name="group/[squadId]" />
 
           {/* profile view from roster */}

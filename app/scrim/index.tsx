@@ -1,8 +1,7 @@
 // app/scrim/index.tsx
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ActivityIndicator,
   TouchableOpacity,
@@ -10,19 +9,12 @@ import {
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ref, get, remove } from "firebase/database";
 import { rtdb, auth } from "../../firebaseConfig";
 import { useAuth } from "../../hooks/useAuth";
-
-const C = {
-  bg: "#F5F3F8",
-  card: "#FFFFFF",
-  text: "#222",
-  dim: "#6F7080",
-  purple: "#9B4B9C",
-  purpleSoft: "rgba(155, 75, 156, 0.15)",
-};
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text } from "../../components/ui/Text";
 
 type SquadInfo = {
   id: string;
@@ -53,6 +45,8 @@ type ScrimData = {
 type Scrim = ScrimData & { id: string };
 
 export default function ScrimIndexScreen() {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   const router = useRouter();
   const { adminRole } = useAuth();
   const isCreator = adminRole === "creator";
@@ -157,16 +151,18 @@ export default function ScrimIndexScreen() {
     []
   );
 
-  useEffect(() => {
-    const run = async () => {
-      setLoading(true);
-      await loadOrgStatus();
-      await loadLeaderSquad();
-      await loadScrims(uid);
-      setLoading(false);
-    };
-    run();
-  }, [uid, loadOrgStatus, loadLeaderSquad, loadScrims]);
+  // reload each time this screen comes back into view
+  useFocusEffect(
+    useCallback(() => {
+      const run = async () => {
+        await loadOrgStatus();
+        await loadLeaderSquad();
+        await loadScrims(uid);
+        setLoading(false);
+      };
+      run();
+    }, [uid, loadOrgStatus, loadLeaderSquad, loadScrims])
+  );
 
   const handleCreateScrim = () => {
     if (!leaderSquad) return;
@@ -190,7 +186,8 @@ export default function ScrimIndexScreen() {
   };
 
   const handleDeleteScrim = (id: string) => {
-    if (!isCreator) return;
+    const isMine = myScrims.some((s) => s.id === id);
+    if (!isCreator && !isMine) return;
     Alert.alert("Delete scrim?", "This will remove the scrim post.", [
       { text: "Cancel", style: "cancel" },
       {
@@ -221,7 +218,7 @@ export default function ScrimIndexScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.center]}>
-        <ActivityIndicator color={C.purple} />
+        <ActivityIndicator color={C.accent} />
         <Text style={[styles.message, { marginTop: 8 }]}>Loading scrims…</Text>
       </View>
     );
@@ -266,7 +263,7 @@ export default function ScrimIndexScreen() {
             onPress={() => router.back()}
             style={styles.backBtn}
           >
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={styles.backTxt}>Back</Text>
           </TouchableOpacity>
         </View>
@@ -283,7 +280,7 @@ export default function ScrimIndexScreen() {
             style={styles.primaryBtn}
             onPress={handleCreateScrim}
           >
-            <Ionicons name="add" size={18} color="#fff" />
+            <Ionicons name="add" size={18} color={C.onAccent} />
             <Text style={styles.primaryBtnText}>Create scrim post</Text>
           </TouchableOpacity>
         </View>
@@ -314,7 +311,9 @@ export default function ScrimIndexScreen() {
               <View style={{ alignItems: "flex-end", marginLeft: 8 }}>
                 <View style={styles.statusPill}>
                   <Text style={styles.statusText}>
-                    {(s.status ?? "open") === "open" ? "Open" : "Matched"}
+                    {{ open: "Open", matched: "Matched", cancelled: "Cancelled", completed: "Completed" }[
+                      s.status ?? "open"
+                    ]}
                   </Text>
                 </View>
 
@@ -325,21 +324,19 @@ export default function ScrimIndexScreen() {
                   >
                     <Text style={styles.scrimActionText}>Edit</Text>
                   </TouchableOpacity>
-                  {isCreator && (
-                    <TouchableOpacity
-                      style={[styles.scrimActionBtn, styles.scrimDeleteBtn]}
-                      onPress={() => handleDeleteScrim(s.id)}
+                  <TouchableOpacity
+                    style={[styles.scrimActionBtn, styles.scrimDeleteBtn]}
+                    onPress={() => handleDeleteScrim(s.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.scrimActionText,
+                        styles.scrimDeleteText,
+                      ]}
                     >
-                      <Text
-                        style={[
-                          styles.scrimActionText,
-                          styles.scrimDeleteText,
-                        ]}
-                      >
-                        Delete
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                      Delete
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             </View>
@@ -402,8 +399,9 @@ export default function ScrimIndexScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeStyles = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   center: { justifyContent: "center", alignItems: "center", padding: 24 },
   topBar: {
     height: 42,
@@ -411,17 +409,17 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 3, color: C.purple, fontWeight: "500" },
-  title: { fontSize: 20, fontWeight: "700", color: C.text, marginBottom: 8 },
+  backTxt: { marginLeft: 3, color: C.accent, fontFamily: "Barlow_500Medium" },
+  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text, marginBottom: 8 },
   message: { textAlign: "center", color: C.dim, fontSize: 14 },
   squadCard: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
     marginTop: 10,
     marginBottom: 20,
   },
-  squadName: { fontSize: 16, fontWeight: "600", color: C.text },
+  squadName: { fontSize: 18, fontFamily: "BarlowCondensed_700Bold", color: C.text },
   squadTier: { fontSize: 13, color: C.dim, marginTop: 2 },
   squadHint: { fontSize: 12, color: C.dim, marginTop: 6 },
   primaryBtn: {
@@ -431,14 +429,14 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: C.purple,
+    borderRadius: 3,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     gap: 6,
   },
-  primaryBtnText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+  primaryBtnText: { color: C.onAccent, fontFamily: "Barlow_600SemiBold", fontSize: 13 },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: 18,
+    fontFamily: "BarlowCondensed_700Bold",
     color: C.text,
     marginTop: 6,
     marginBottom: 6,
@@ -446,23 +444,23 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 13, color: C.dim, marginBottom: 10 },
   scrimCard: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 14,
     marginBottom: 8,
     flexDirection: "row",
     alignItems: "flex-start",
   },
-  scrimTitle: { fontSize: 14, fontWeight: "600", color: C.text },
+  scrimTitle: { fontSize: 14, fontFamily: "Barlow_600SemiBold", color: C.text },
   scrimLine: { fontSize: 12, color: C.dim, marginTop: 2 },
   scrimNotes: { fontSize: 11, color: C.dim, marginTop: 2 },
   statusPill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: C.purpleSoft,
+    borderRadius: 3,
+    backgroundColor: C.accentSoft,
     marginBottom: 4,
   },
-  statusText: { color: C.purple, fontSize: 11, fontWeight: "500" },
+  statusText: { color: C.accent, fontSize: 11, fontFamily: "Barlow_500Medium" },
   scrimActionsRow: {
     flexDirection: "row",
     gap: 8,
@@ -471,18 +469,18 @@ const styles = StyleSheet.create({
   scrimActionBtn: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: "#F2ECFF",
+    borderRadius: 3,
+    backgroundColor: C.cardAlt,
   },
   scrimDeleteBtn: {
-    backgroundColor: "#FBE9E9",
+    backgroundColor: C.dangerBg, experimental_backgroundImage: undefined,
   },
   scrimActionText: {
     fontSize: 11,
-    fontWeight: "600",
-    color: C.purple,
+    fontFamily: "Barlow_600SemiBold",
+    color: C.accent,
   },
   scrimDeleteText: {
-    color: "#B91C1C",
+    color: C.danger,
   },
 });

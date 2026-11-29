@@ -2,11 +2,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  TextInput,
+  FlatList,
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
@@ -14,26 +13,29 @@ import {
   Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { ref, set, remove, onValue, off, push, update, child } from "firebase/database";
+import {
+  ref,
+  set,
+  get,
+  remove,
+  onValue,
+  off,
+  push,
+  update,
+  child,
+} from "firebase/database";
 import { rtdb } from "../../firebaseConfig";
 import { useAuth } from "../../hooks/useAuth";
 import { useRouter } from "expo-router";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  textDim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-  border: "rgba(0,0,0,0.06)",
-  chip: "#F1EDFF",
-  chip2: "#EEE6FF",
-  fieldBg: "#F1F1F1",
-  dangerBg: "#FBE9E9",
-  dangerTxt: "#A34A4A",
-  successBg: "#E8FBF0",
-  successTxt: "#1E8E4E",
-};
+import {
+  notifySquadJoinRequest,
+  notifySquadJoinAccepted,
+} from "../../utils/notifications";
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text, TextInput } from "../../components/ui/Text";
+import { CutBox } from "../../components/ui/CutBox";
+import { ScreenBackground } from "../../components/ui/ScreenBackground";
+import { useCached } from "../../utils/useCached"; // 👈 NEW
 
 type Squad = {
   name: string;
@@ -44,15 +46,28 @@ type Squad = {
   requests?: Record<string, { status?: string; requestedAt?: number }>;
 };
 
-const TIERS: Array<Squad["tier"] | "all"> = ["all", "pro", "semi-pro", "amateur"];
+const TIERS: Array<Squad["tier"] | "all"> = [
+  "all",
+  "pro",
+  "semi-pro",
+  "amateur",
+];
 
 export default function GroupsIndex() {
+  const C = useTheme();
+  const s = useStyles(makeS);
+  const squadStyles = useStyles(makeSquadStyles);
+  const sheet = useStyles(makeSheet);
+  const detailS = useStyles(makeDetailS);
   const { user } = useAuth();
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
-  const [squads, setSquads] = useState<Record<string, Squad>>({});
-  const [myMembership, setMyMembership] = useState<Record<string, { role?: string }>>({});
+  // saved list shows immediately, then the live one replaces it
+  const [squads, setSquads] = useCached<Record<string, Squad>>("squads", {});
+  const [myMembership, setMyMembership] = useState<
+    Record<string, { role?: string }>
+  >({});
   const [query, setQuery] = useState("");
   const [tier, setTier] = useState<"all" | Squad["tier"]>("all");
 
@@ -75,16 +90,21 @@ export default function GroupsIndex() {
     const cb = onValue(
       r,
       (snap) => {
-        const val = (snap.exists() ? snap.val() : {}) as Record<string, Squad>;
+        const val = (snap.exists() ? snap.val() : {}) as Record<
+          string,
+          Squad
+        >;
         setSquads(val || {});
         setLoading(false);
       },
       () => setLoading(false)
     );
     return () => {
-      try { off(r, "value", cb as any); } catch {}
+      try {
+        off(r, "value", cb as any);
+      } catch {}
     };
-  }, []);
+  }, [setSquads]);
 
   // My membership (live)
   useEffect(() => {
@@ -94,11 +114,15 @@ export default function GroupsIndex() {
     }
     const r = ref(rtdb, `userSquads/${user.uid}`);
     const cb = onValue(r, (snap) => {
-      const val = (snap.exists() ? snap.val() : {}) as Record<string, { role?: string }>;
+      const val = (snap.exists()
+        ? snap.val()
+        : {}) as Record<string, { role?: string }>;
       setMyMembership(val || {});
     });
     return () => {
-      try { off(r, "value", cb as any); } catch {}
+      try {
+        off(r, "value", cb as any);
+      } catch {}
     };
   }, [user]);
 
@@ -117,7 +141,9 @@ export default function GroupsIndex() {
       () => setDetailLoading(false)
     );
     return () => {
-      try { off(r, "value", cb as any); } catch {}
+      try {
+        off(r, "value", cb as any);
+      } catch {}
     };
   }, [detailId]);
 
@@ -131,7 +157,8 @@ export default function GroupsIndex() {
       });
   }, [squads, tier, query]);
 
-  const isLeader = (squad?: Squad | null) => !!user && !!squad && squad.leaderUid === user.uid;
+  const isLeader = (squad?: Squad | null) =>
+    !!user && !!squad && squad.leaderUid === user.uid;
 
   // actions
   const join = async (squadId: string) => {
@@ -144,7 +171,26 @@ export default function GroupsIndex() {
         status: "pending",
         requestedAt: Date.now(),
       });
-      Alert.alert("Requested", "Your request was sent to the squad leader.");
+
+      // 🔔 Notify squad leader about join request (if we know them)
+      const s = squads[squadId];
+      const leaderUid = s?.leaderUid;
+      if (leaderUid && leaderUid !== user.uid) {
+        const requesterName =
+          user.displayName || user.email || undefined;
+        await notifySquadJoinRequest({
+          leaderUid,
+          squadId,
+          squadName: s?.name,
+          requesterUid: user.uid,
+          requesterName,
+        });
+      }
+
+      Alert.alert(
+        "Requested",
+        "Your request was sent to the squad leader."
+      );
     } catch (e: any) {
       Alert.alert("Error", e?.message ?? "Could not send request.");
     }
@@ -152,11 +198,34 @@ export default function GroupsIndex() {
 
   const unjoin = async (squadId: string) => {
     if (!user) return;
+    const s = squads[squadId] || (detailId === squadId ? detail : null);
+    if (s?.leaderUid === user.uid) {
+      Alert.alert(
+        "You're the leader",
+        "A leader can't leave their own squad. Delete the squad instead."
+      );
+      return;
+    }
     try {
       await remove(ref(rtdb, `squads/${squadId}/members/${user.uid}`));
       await remove(ref(rtdb, `userSquads/${user.uid}/${squadId}`));
+      await clearProfileSquad(s?.name);
     } catch (e: any) {
       Alert.alert("Error", e?.message ?? "Could not leave squad.");
+    }
+  };
+
+  // Clear profiles/{me}.squad if it still points at the squad being left
+  const clearProfileSquad = async (squadName?: string) => {
+    if (!user || !squadName) return;
+    try {
+      const snap = await get(ref(rtdb, `profiles/${user.uid}/squad`));
+      const cur = (snap.val() as string | null)?.trim().toLowerCase();
+      if (cur && cur === squadName.trim().toLowerCase()) {
+        await update(ref(rtdb, `profiles/${user.uid}`), { squad: "" });
+      }
+    } catch (e) {
+      console.log("clear profile squad error", e);
     }
   };
 
@@ -169,8 +238,17 @@ export default function GroupsIndex() {
         role: "Member",
         joinedAt: Date.now(),
       });
-      await set(ref(rtdb, `userSquads/${uid}/${squadId}`), { role: "Member" });
+      await set(ref(rtdb, `userSquads/${uid}/${squadId}`), {
+        role: "Member",
+      });
       await remove(ref(rtdb, `squads/${squadId}/requests/${uid}`));
+
+      // 🔔 Notify player that they were accepted
+      await notifySquadJoinAccepted({
+        playerUid: uid,
+        squadId,
+        squadName: s.name,
+      });
     } catch (e: any) {
       Alert.alert("Error", e?.message ?? "Could not accept.");
     }
@@ -203,11 +281,18 @@ export default function GroupsIndex() {
           style: "destructive",
           onPress: async () => {
             try {
-              await remove(ref(rtdb, `squads/${squadId}`));
+              // tier index first: the rules check the squad's leader, which
+              // is gone once the squad itself is removed
               if (s.tier) {
-                await remove(ref(rtdb, `squadsByTier/${s.tier}/${squadId}`));
+                await remove(
+                  ref(rtdb, `squadsByTier/${s.tier}/${squadId}`)
+                );
               }
-              await remove(ref(rtdb, `userSquads/${user.uid}/${squadId}`)); // leader's backref
+              await remove(ref(rtdb, `squads/${squadId}`));
+              await remove(
+                ref(rtdb, `userSquads/${user.uid}/${squadId}`)
+              ); // leader's backref
+              await clearProfileSquad(s.name);
               setDetailOpen(false);
               setDetailId(null);
               setJustCreatedId(null);
@@ -244,7 +329,6 @@ export default function GroupsIndex() {
         tier: newTier,
         leaderUid: user.uid,
         createdAt: Date.now(),
-        counts: { members: 1, pending: 0 },
       };
 
       await set(ref(rtdb, `squads/${key}`), payload);
@@ -252,9 +336,13 @@ export default function GroupsIndex() {
         role: "Leader",
         joinedAt: Date.now(),
       });
-      await set(ref(rtdb, `userSquads/${user.uid}/${key}`), { role: "Leader" });
+      await set(ref(rtdb, `userSquads/${user.uid}/${key}`), {
+        role: "Leader",
+      });
       await set(ref(rtdb, `squadsByTier/${newTier}/${key}`), true);
-      await update(ref(rtdb, `profiles/${user.uid}`), { squad: trimmed });
+      await update(ref(rtdb, `profiles/${user.uid}`), {
+        squad: trimmed,
+      });
 
       setShowCreate(false);
       setJustCreatedId(key);
@@ -285,128 +373,227 @@ export default function GroupsIndex() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
-        {/* Back button */}
-        <View style={s.topBar}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={s.backBtn}
-          >
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
-            <Text style={s.backTxt}>Back</Text>
-          </TouchableOpacity>
-        </View>
+    <View style={{ flex: 1 }}>
+      <FlatList
+        data={filtered}
+        keyExtractor={([id]) => id}
+        contentContainerStyle={{ padding: 18, paddingBottom: 40 }}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={6}
+        windowSize={7}
+        ListHeaderComponent={
+          <>
+            {/* Back button */}
+            <View style={s.topBar}>
+              <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
+                <Ionicons
+                  name="chevron-back"
+                  size={22}
+                  color={C.accent}
+                />
+                <Text style={s.backTxt}>Back</Text>
+              </TouchableOpacity>
+            </View>
 
-        <Text style={s.title}>Squads</Text>
+            <Text style={s.title}>
+              SQUADS<Text style={{ color: C.accent }}>//</Text>
+            </Text>
 
-        {/* Filters */}
-        <View style={s.filters}>
-          {TIERS.map((t) => (
-            <TouchableOpacity
-              key={t}
-              style={[s.chip, tier === t && { backgroundColor: C.purple }]}
-              onPress={() => setTier(t)}
-            >
-              <Text style={[s.chipTxt, tier === t && { color: "#fff" }]}>
-                {t === "all" ? "All" : t.replace("-", " ")}
-              </Text>
+            {/* Filters */}
+            <View style={s.filters}>
+              {TIERS.map((t) => (
+                <TouchableOpacity
+                  key={t}
+                  style={[
+                    s.chip,
+                    tier === t && {
+                      backgroundColor: C.accentFill,
+                      experimental_backgroundImage: C.primaryCss,
+                    },
+                  ]}
+                  onPress={() => setTier(t)}
+                >
+                  <Text
+                    style={[
+                      s.chipTxt,
+                      tier === t && { color: C.onAccent },
+                    ]}
+                  >
+                    {(t === "all" ? "All" : t.replace("-", " ")).toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Search */}
+            <View style={s.searchBox}>
+              <Ionicons name="search" size={16} color={C.dim} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search squad"
+                placeholderTextColor={C.dim}
+                style={{ flex: 1, marginLeft: 8, color: C.text }}
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+            </View>
+
+            {/* Open inline Create sheet */}
+            <TouchableOpacity onPress={() => setShowCreate(true)}>
+              <CutBox style={s.createBtn} cut={14} fill={C.primaryGradient}>
+                <Ionicons name="add" size={20} color={C.onAccent} />
+                <Text style={s.createTxt}>CREATE SQUAD</Text>
+              </CutBox>
             </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Search */}
-        <View style={s.searchBox}>
-          <Ionicons name="search" size={16} color={C.textDim} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search squad"
-            placeholderTextColor={C.textDim}
-            style={{ flex: 1, marginLeft: 8, color: C.text }}
-            autoCorrect={false}
-            autoCapitalize="none"
-          />
-        </View>
-
-        {/* Open inline Create sheet */}
-        <TouchableOpacity style={s.createBtn} onPress={() => setShowCreate(true)}>
-          <Ionicons name="add" size={18} color="#fff" />
-          <Text style={s.createTxt}>Create squad</Text>
-        </TouchableOpacity>
-
-        {loading ? (
-          <ActivityIndicator color={C.purple} style={{ marginTop: 18 }} />
-        ) : filtered.length === 0 ? (
-          <Text style={{ color: C.textDim, marginTop: 12 }}>No squads found.</Text>
-        ) : (
-          filtered.map(([id, sData]) => {
+          </>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator color={C.accent} style={{ marginTop: 18 }} />
+          ) : (
+            <Text style={{ color: C.dim, marginTop: 12 }}>No squads found.</Text>
+          )
+        }
+        renderItem={({ item: [id, sData] }) => {
             const isMember = !!myMembership[id];
-            const members = sData?.counts?.members ?? (sData?.members ? Object.keys(sData.members).length : 0);
-            const pending = sData?.counts?.pending ?? (sData?.requests ? Object.keys(sData.requests).length : 0);
+            // counted live from the data; stored counts were never kept up to date
+            const members = sData?.members
+              ? Object.keys(sData.members).length
+              : 0;
+            const pending = sData?.requests
+              ? Object.keys(sData.requests).length
+              : 0;
             const highlight = justCreatedId === id;
-            const iAmLeader = !!user && sData?.leaderUid === user.uid;
+            const iAmLeader =
+              !!user && sData?.leaderUid === user.uid;
 
             return (
-              <View key={id} style={[squadStyles.card, highlight && { borderColor: C.purple, borderWidth: 2 }]}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <View
+                style={[
+                  squadStyles.card,
+                  highlight && {
+                    borderColor: C.accent,
+                    borderWidth: 2,
+                  },
+                ]}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
                   <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={squadStyles.name}>{sData?.name || "Unnamed squad"}</Text>
+                    <Text style={squadStyles.name}>
+                      {sData?.name || "Unnamed squad"}
+                    </Text>
                     <View style={squadStyles.row}>
                       <View style={squadStyles.tierChip}>
-                        <Text style={squadStyles.tierTxt}>{(sData?.tier || "amateur").toUpperCase()}</Text>
+                        <Text style={squadStyles.tierTxt}>
+                          {(sData?.tier || "amateur").toUpperCase()}
+                        </Text>
                       </View>
                       <Text style={squadStyles.meta}>
-                        {members} {members === 1 ? "member" : "members"} · {pending} pending
+                        {members}{" "}
+                        {members === 1 ? "member" : "members"} ·{" "}
+                        {pending} pending
                       </Text>
                     </View>
                   </View>
 
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
                     {iAmLeader && (
                       <TouchableOpacity
                         onPress={() => deleteSquad(id)}
                         style={squadStyles.trashIconBtn}
                         accessibilityLabel="Delete squad"
                       >
-                        <Ionicons name="trash-outline" size={18} color={C.dangerTxt} />
+                        <Ionicons
+                          name="trash-outline"
+                          size={18}
+                          color={C.danger}
+                        />
                       </TouchableOpacity>
                     )}
-                    <TouchableOpacity onPress={() => openDetail(id)} accessibilityRole="button" accessibilityLabel="Open squad">
-                      <Ionicons name="chevron-forward" size={20} color={C.textDim} />
+                    <TouchableOpacity
+                      onPress={() => openDetail(id)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Open squad"
+                    >
+                      <Ionicons
+                        name="chevron-forward"
+                        size={20}
+                        color={C.dim}
+                      />
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-                  {isMember ? (
-                    <TouchableOpacity style={squadStyles.secondary} onPress={() => unjoin(id)}>
-                      <Text style={squadStyles.secondaryTxt}>Unjoin</Text>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    gap: 10,
+                    marginTop: 12,
+                  }}
+                >
+                  {iAmLeader ? null : isMember ? (
+                    <TouchableOpacity
+                      style={squadStyles.secondary}
+                      onPress={() => unjoin(id)}
+                    >
+                      <Text style={squadStyles.secondaryTxt}>
+                        Unjoin
+                      </Text>
                     </TouchableOpacity>
                   ) : (
-                    <TouchableOpacity style={squadStyles.primary} onPress={() => join(id)}>
-                      <Text style={squadStyles.primaryTxt}>Request to join</Text>
+                    <TouchableOpacity
+                      style={squadStyles.primary}
+                      onPress={() => join(id)}
+                    >
+                      <Text style={squadStyles.primaryTxt}>
+                        Request to join
+                      </Text>
                     </TouchableOpacity>
                   )}
                 </View>
               </View>
             );
-          })
-        )}
-      </ScrollView>
+        }}
+      />
 
       {/* --------------- Create Squad Sheet (no navigation) --------------- */}
       {showCreate && (
         <KeyboardAvoidingView
-          behavior={Platform.select({ ios: "padding", android: undefined })}
+          behavior={Platform.select({
+            ios: "padding",
+            android: undefined,
+          })}
           style={sheet.wrap}
         >
-          <TouchableOpacity style={sheet.backdrop} activeOpacity={1} onPress={() => setShowCreate(false)} />
+          <TouchableOpacity
+            style={sheet.backdrop}
+            activeOpacity={1}
+            onPress={() => setShowCreate(false)}
+          />
           <View style={sheet.card}>
             <View style={sheet.header}>
               <Text style={sheet.title}>Create squad</Text>
-              <TouchableOpacity onPress={() => setShowCreate(false)}>
-                <Ionicons name="close" size={20} color={C.textDim} />
+              <TouchableOpacity
+                onPress={() => setShowCreate(false)}
+              >
+                <Ionicons
+                  name="close"
+                  size={20}
+                  color={C.dim}
+                />
               </TouchableOpacity>
             </View>
 
@@ -415,73 +602,154 @@ export default function GroupsIndex() {
               value={newName}
               onChangeText={setNewName}
               placeholder="Your squad name"
-              placeholderTextColor={C.textDim}
+              placeholderTextColor={C.dim}
               style={sheet.input}
               autoCapitalize="words"
             />
 
-            <Text style={[sheet.label, { marginTop: 12 }]}>Tier</Text>
+            <Text style={[sheet.label, { marginTop: 12 }]}>
+              Tier
+            </Text>
             <View style={sheet.tierRow}>
               {(["pro", "semi-pro", "amateur"] as const).map((t) => {
                 const active = newTier === t;
                 return (
                   <TouchableOpacity
                     key={t}
-                    style={[sheet.tierChip, active && { backgroundColor: C.purple }]}
+                    style={[
+                      sheet.tierChip,
+                      active && { backgroundColor: C.accentFill },
+                    ]}
                     onPress={() => setNewTier(t)}
                   >
-                    <Text style={[sheet.tierTxt, active && { color: "#fff" }]}>{t.toUpperCase()}</Text>
+                    <Text
+                      style={[
+                        sheet.tierTxt,
+                        active && { color: C.onAccent },
+                      ]}
+                    >
+                      {t.toUpperCase()}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
-            <TouchableOpacity style={[sheet.createBtn, creating && { opacity: 0.6 }]} disabled={creating} onPress={createInline}>
-              <Ionicons name="save-outline" size={18} color="#fff" />
-              <Text style={sheet.createTxt}>{creating ? "Creating…" : "Create"}</Text>
+            <TouchableOpacity
+              style={[
+                sheet.createBtn,
+                creating && { opacity: 0.6 },
+              ]}
+              disabled={creating}
+              onPress={createInline}
+            >
+              <Ionicons
+                name="save-outline"
+                size={18}
+                color={C.onAccent}
+              />
+              <Text style={sheet.createTxt}>
+                {creating ? "Creating…" : "Create"}
+              </Text>
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
       )}
 
       {/* --------------- Squad Detail Modal (no navigation) --------------- */}
-      <Modal visible={detailOpen} animationType="slide" onRequestClose={closeDetail}>
-        <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <Modal
+        visible={detailOpen}
+        animationType="slide"
+        onRequestClose={closeDetail}
+      >
+        <ScreenBackground>
           <View style={detailS.topBar}>
-            <TouchableOpacity onPress={closeDetail} style={detailS.backBtn}>
-              <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <TouchableOpacity
+              onPress={closeDetail}
+              style={detailS.backBtn}
+            >
+              <Ionicons
+                name="chevron-back"
+                size={22}
+                color={C.accent}
+              />
               <Text style={detailS.backTxt}>Back</Text>
             </TouchableOpacity>
 
             {!!detail && isLeader(detail) && (
-              <TouchableOpacity onPress={() => deleteSquad(detailId!)} style={detailS.trashBtn}>
-                <Ionicons name="trash-outline" size={20} color={C.dangerTxt} />
+              <TouchableOpacity
+                onPress={() => deleteSquad(detailId!)}
+                style={detailS.trashBtn}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color={C.danger}
+                />
               </TouchableOpacity>
             )}
           </View>
 
           {detailLoading || !detailId ? (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              <ActivityIndicator color={C.purple} />
-              <Text style={{ marginTop: 6, color: C.textDim }}>Loading squad…</Text>
+            <View
+              style={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <ActivityIndicator color={C.accent} />
+              <Text
+                style={{ marginTop: 6, color: C.dim }}
+              >
+                Loading squad…
+              </Text>
             </View>
           ) : !detail ? (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: C.textDim }}>Squad not found.</Text>
+            <View
+              style={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ color: C.dim }}>
+                Squad not found.
+              </Text>
             </View>
           ) : (
-            <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 40 }}>
+            <ScrollView
+              contentContainerStyle={{
+                padding: 18,
+                paddingBottom: 40,
+              }}
+            >
               {/* header card */}
               <View style={detailS.headerCard}>
                 <View>
                   <Text style={detailS.name}>{detail.name}</Text>
-                  <View style={{ flexDirection: "row", marginTop: 6, alignItems: "center", gap: 10 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      marginTop: 6,
+                      alignItems: "center",
+                      gap: 10,
+                    }}
+                  >
                     <View style={squadStyles.tierChip}>
-                      <Text style={squadStyles.tierTxt}>{detail.tier.toUpperCase()}</Text>
+                      <Text style={squadStyles.tierTxt}>
+                        {detail.tier.toUpperCase()}
+                      </Text>
                     </View>
                     <Text style={squadStyles.meta}>
-                      {(detail.counts?.members ?? (detail.members ? Object.keys(detail.members).length : 0))} members ·{" "}
-                      {(detail.counts?.pending ?? (detail.requests ? Object.keys(detail.requests).length : 0))} pending
+                      {detail.members
+                        ? Object.keys(detail.members).length
+                        : 0}{" "}
+                      members ·{" "}
+                      {detail.requests
+                        ? Object.keys(detail.requests).length
+                        : 0}{" "}
+                      pending
                     </Text>
                   </View>
                 </View>
@@ -490,26 +758,39 @@ export default function GroupsIndex() {
               {/* members */}
               <View style={detailS.card}>
                 <Text style={detailS.title}>Members</Text>
-                {detail.members && Object.keys(detail.members).length > 0 ? (
+                {detail.members &&
+                Object.keys(detail.members).length > 0 ? (
                   Object.entries(detail.members).map(([uid, m]) => (
                     <View key={uid} style={detailS.row}>
                       <View>
                         <Text style={detailS.rowName}>{uid}</Text>
-                        <Text style={detailS.rowSub}>{m.role || "Member"}</Text>
+                        <Text style={detailS.rowSub}>
+                          {m.role || "Member"}
+                        </Text>
                       </View>
                       {detail.leaderUid === uid && (
                         <View style={detailS.leaderPill}>
-                          <Text style={detailS.leaderTxt}>Leader</Text>
+                          <Text style={detailS.leaderTxt}>
+                            Leader
+                          </Text>
                         </View>
                       )}
                     </View>
                   ))
                 ) : (
-                  <Text style={{ color: C.textDim }}>No members yet.</Text>
+                  <Text style={{ color: C.dim }}>
+                    No members yet.
+                  </Text>
                 )}
 
-                {!!user && detail.members?.[user.uid] && (
-                  <TouchableOpacity style={[detailS.leaveBtn, { marginTop: 12 }]} onPress={() => unjoin(detailId!)}>
+                {!!user && detail.members?.[user.uid] && !isLeader(detail) && (
+                  <TouchableOpacity
+                    style={[
+                      detailS.leaveBtn,
+                      { marginTop: 12 },
+                    ]}
+                    onPress={() => unjoin(detailId!)}
+                  >
                     <Text style={detailS.leaveTxt}>Leave squad</Text>
                   </TouchableOpacity>
                 )}
@@ -519,148 +800,257 @@ export default function GroupsIndex() {
               {isLeader(detail) && (
                 <View style={detailS.card}>
                   <Text style={detailS.title}>Join requests</Text>
-                  {detail.requests && Object.keys(detail.requests).length > 0 ? (
-                    Object.entries(detail.requests).map(([uid, r]) => (
-                      <View key={uid} style={detailS.reqRow}>
-                        <View>
-                          <Text style={detailS.rowName}>{uid}</Text>
-                          <Text style={detailS.rowSub}>{r.status || "pending"}</Text>
+                  {detail.requests &&
+                  Object.keys(detail.requests).length > 0 ? (
+                    Object.entries(detail.requests).map(
+                      ([uid, r]) => (
+                        <View key={uid} style={detailS.reqRow}>
+                          <View>
+                            <Text style={detailS.rowName}>
+                              {uid}
+                            </Text>
+                            <Text style={detailS.rowSub}>
+                              {r.status || "pending"}
+                            </Text>
+                          </View>
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              gap: 6,
+                            }}
+                          >
+                            <TouchableOpacity
+                              style={detailS.acceptBtn}
+                              onPress={() =>
+                                acceptRequest(detailId!, uid)
+                              }
+                            >
+                              <Text style={detailS.acceptTxt}>
+                                Accept
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={detailS.removeBtn}
+                              onPress={() =>
+                                removeRequest(detailId!, uid)
+                              }
+                            >
+                              <Text style={detailS.removeTxt}>
+                                Remove
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
                         </View>
-                        <View style={{ flexDirection: "row", gap: 6 }}>
-                          <TouchableOpacity style={detailS.acceptBtn} onPress={() => acceptRequest(detailId!, uid)}>
-                            <Text style={detailS.acceptTxt}>Accept</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity style={detailS.removeBtn} onPress={() => removeRequest(detailId!, uid)}>
-                            <Text style={detailS.removeTxt}>Remove</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ))
+                      )
+                    )
                   ) : (
-                    <Text style={{ color: C.textDim }}>No pending requests.</Text>
+                    <Text style={{ color: C.dim }}>
+                      No pending requests.
+                    </Text>
                   )}
                 </View>
               )}
 
               {isLeader(detail) && (
-                <TouchableOpacity style={detailS.deleteBigBtn} onPress={() => deleteSquad(detailId!)}>
-                  <Ionicons name="trash-outline" size={18} color="#fff" />
-                  <Text style={detailS.deleteBigTxt}>Delete squad</Text>
+                <TouchableOpacity
+                  style={detailS.deleteBigBtn}
+                  onPress={() => deleteSquad(detailId!)}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={18}
+                    color={C.onDanger}
+                  />
+                  <Text style={detailS.deleteBigTxt}>
+                    Delete squad
+                  </Text>
                 </TouchableOpacity>
               )}
             </ScrollView>
           )}
-        </View>
+        </ScreenBackground>
       </Modal>
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  topBar: { height: 42, justifyContent: "center" },
-  backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.purple, fontSize: 14 },
-  title: { fontSize: 20, fontWeight: "700", color: C.text, marginBottom: 12 },
-  filters: { flexDirection: "row", gap: 8, marginBottom: 10, flexWrap: "wrap" },
-  chip: {
-    backgroundColor: C.chip,
-    borderRadius: 999,
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+    topBar: { height: 42, justifyContent: "center" },
+    backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
+    backTxt: { color: C.accent, fontSize: 14 },
+    title: { fontSize: 40, fontFamily: "BarlowCondensed_800ExtraBold_Italic", marginBottom: 10 },
+    filters: { flexDirection: "row", gap: 6, marginBottom: 12 },
+    chip: {
+      flex: 1,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    chipTxt: { fontFamily: "BarlowCondensed_700Bold", fontSize: 15 },
+    searchBox: {
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+      paddingHorizontal: 12,
+      height: 48,
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    createBtn: {
+      height: 52,
+      marginTop: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+    },
+    createTxt: { color: C.onAccent, fontFamily: "BarlowCondensed_800ExtraBold_Italic", fontSize: 21 },
+  });
+
+const makeSquadStyles = (C: Theme) =>
+  StyleSheet.create({
+  card: {
+    backgroundColor: C.card,
+    padding: 14,
+    marginTop: 12,
+    borderLeftWidth: 4,
+    borderColor: C.accent,
+  },
+  name: { fontSize: 21, fontFamily: "BarlowCondensed_700Bold", color: C.text },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 6,
+  },
+  tierChip: {
+    backgroundColor: C.accentSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 3,
+  },
+  tierTxt: { color: C.accent, fontFamily: "Barlow_700Bold", fontSize: 11 },
+  meta: { color: C.dim, fontSize: 12 },
+  primary: {
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 3,
+  },
+  primaryTxt: { color: C.onAccent, fontFamily: "Barlow_700Bold" },
+  secondary: {
+    backgroundColor: C.dangerBg, experimental_backgroundImage: undefined,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 3,
+  },
+  secondaryTxt: { color: C.danger, fontFamily: "Barlow_700Bold" },
+  trashIconBtn: {
+    padding: 6,
+    borderRadius: 3,
+    backgroundColor: C.dangerBg,
+  },
+});
+
+const makeSheet = (C: Theme) =>
+  StyleSheet.create({
+  wrap: {
+    position: "absolute",
+    inset: 0,
+    justifyContent: "flex-end",
+  } as any,
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: C.overlay,
+  },
+  card: {
+    backgroundColor: C.card,
+    padding: 16,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  title: { fontSize: 18, fontFamily: "BarlowCondensed_700Bold", color: C.text },
+  label: {
+    color: C.text,
+    fontFamily: "Barlow_500Medium",
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  input: {
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: C.text,
+  },
+  tierRow: { flexDirection: "row", gap: 8, marginTop: 2 },
+  tierChip: {
+    backgroundColor: C.accentSoft,
+    borderRadius: 3,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  chipTxt: { color: C.purple, fontWeight: "600" },
-  searchBox: {
-    backgroundColor: C.fieldBg,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-  },
+  tierTxt: { color: C.accent, fontFamily: "Barlow_700Bold", fontSize: 11 },
   createBtn: {
-    alignSelf: "flex-start",
-    backgroundColor: C.purple,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    gap: 6,
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  createTxt: { color: "#fff", fontWeight: "600" },
-});
-
-// rest of squadStyles, sheet, detailS stay exactly the same as in your file
-const squadStyles = StyleSheet.create({
-  card: {
-    backgroundColor: C.card,
-    borderRadius: 16,
-    padding: 14,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  name: { fontSize: 16, fontWeight: "700", color: C.text },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 },
-  tierChip: { backgroundColor: C.chip2, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  tierTxt: { color: C.purple, fontWeight: "700", fontSize: 11 },
-  meta: { color: C.textDim, fontSize: 12 },
-  primary: { backgroundColor: C.purple, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
-  primaryTxt: { color: "#fff", fontWeight: "700" },
-  secondary: { backgroundColor: C.dangerBg, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
-  secondaryTxt: { color: C.dangerTxt, fontWeight: "700" },
-  trashIconBtn: {
-    padding: 6,
-    borderRadius: 10,
-    backgroundColor: "#FFF0F0",
-  },
-});
-
-const sheet = StyleSheet.create({
-  wrap: { position: "absolute", inset: 0, justifyContent: "flex-end" } as any,
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.25)" },
-  card: { backgroundColor: "#fff", padding: 16, borderTopLeftRadius: 18, borderTopRightRadius: 18 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  title: { fontSize: 16, fontWeight: "700", color: C.text },
-  label: { color: C.text, fontWeight: "500", marginTop: 6, marginBottom: 6 },
-  input: { backgroundColor: C.fieldBg, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: C.text },
-  tierRow: { flexDirection: "row", gap: 8, marginTop: 2 },
-  tierChip: { backgroundColor: C.chip2, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  tierTxt: { color: C.purple, fontWeight: "700", fontSize: 11 },
-  createBtn: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     alignSelf: "flex-start",
     marginTop: 16,
-    borderRadius: 999,
+    borderRadius: 3,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  createTxt: { color: "#fff", fontWeight: "700" },
+  createTxt: { color: C.onAccent, fontFamily: "Barlow_700Bold" },
 });
 
-const detailS = StyleSheet.create({
+const makeDetailS = (C: Theme) =>
+  StyleSheet.create({
   topBar: {
     height: 42,
     justifyContent: "space-between",
     paddingHorizontal: 12,
-    backgroundColor: C.bg,
+    backgroundColor: "transparent",
     flexDirection: "row",
     alignItems: "center",
   },
   backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.purple, fontSize: 14 },
-  trashBtn: { padding: 6, borderRadius: 10, backgroundColor: "#FFF0F0" },
-  headerCard: { backgroundColor: C.card, borderRadius: 16, padding: 16, marginBottom: 10, marginHorizontal: 18 },
-  name: { fontSize: 18, fontWeight: "700", color: C.text },
-  card: { backgroundColor: C.card, borderRadius: 16, padding: 16, marginTop: 12, marginHorizontal: 18 },
-  title: { fontWeight: "700", color: C.text, marginBottom: 8 },
+  backTxt: { color: C.accent, fontSize: 14 },
+  trashBtn: {
+    padding: 6,
+    borderRadius: 3,
+    backgroundColor: C.dangerBg,
+  },
+  headerCard: {
+    backgroundColor: C.card,
+    borderRadius: 3,
+    padding: 16,
+    marginBottom: 10,
+    marginHorizontal: 18,
+  },
+  name: { fontSize: 20, fontFamily: "BarlowCondensed_700Bold", color: C.text },
+  card: {
+    backgroundColor: C.card,
+    borderRadius: 3,
+    padding: 16,
+    marginTop: 12,
+    marginHorizontal: 18,
+  },
+  title: { fontFamily: "Barlow_700Bold", color: C.text, marginBottom: 8 },
   row: {
-    backgroundColor: "#FAFAFD",
-    borderRadius: 12,
+    backgroundColor: C.card,
+    borderRadius: 3,
     padding: 12,
     marginTop: 8,
     borderWidth: 1,
@@ -670,36 +1060,61 @@ const detailS = StyleSheet.create({
     justifyContent: "space-between",
   },
   reqRow: {
-    backgroundColor: "#FAFAFD",
-    borderRadius: 12,
+    backgroundColor: C.card,
+    borderRadius: 3,
     padding: 12,
     marginTop: 8,
     borderWidth: 1,
     borderColor: C.border,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "spaceBetween",
+  } as any,
+  rowName: { color: C.text, fontFamily: "Barlow_600SemiBold" },
+  rowSub: { color: C.dim, fontSize: 12, marginTop: 2 },
+  leaderPill: {
+    backgroundColor: C.successBg,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 3,
   },
-  rowName: { color: C.text, fontWeight: "600" },
-  rowSub: { color: C.textDim, fontSize: 12, marginTop: 2 },
-  leaderPill: { backgroundColor: C.successBg, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  leaderTxt: { color: C.successTxt, fontWeight: "700", fontSize: 11 },
-  leaveBtn: { backgroundColor: C.dangerBg, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, alignSelf: "flex-start" },
-  leaveTxt: { color: C.dangerTxt, fontWeight: "700" },
-  acceptBtn: { backgroundColor: C.purple, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  acceptTxt: { color: "#fff", fontWeight: "700" },
-  removeBtn: { backgroundColor: "#EFE7F5", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  removeTxt: { color: C.text, fontWeight: "700" },
+  leaderTxt: {
+    color: C.success,
+    fontFamily: "Barlow_700Bold",
+    fontSize: 11,
+  },
+  leaveBtn: {
+    backgroundColor: C.dangerBg, experimental_backgroundImage: undefined,
+    borderRadius: 3,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    alignSelf: "flex-start",
+  },
+  leaveTxt: { color: C.danger, fontFamily: "Barlow_700Bold" },
+  acceptBtn: {
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 3,
+  },
+  acceptTxt: { color: C.onAccent, fontFamily: "Barlow_700Bold" },
+  removeBtn: {
+    backgroundColor: C.accentSoft, experimental_backgroundImage: undefined,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 3,
+  },
+  removeTxt: { color: C.text, fontFamily: "Barlow_700Bold" },
   deleteBigBtn: {
-    backgroundColor: "#EF4444",
+    backgroundColor: C.danger, experimental_backgroundImage: undefined,
     marginTop: 18,
     marginHorizontal: 18,
-    borderRadius: 12,
+    borderRadius: 3,
     paddingVertical: 12,
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "center",
     gap: 8,
   },
-  deleteBigTxt: { color: "#fff", fontWeight: "700" },
+  deleteBigTxt: { color: C.onDanger, fontFamily: "Barlow_700Bold" },
 });

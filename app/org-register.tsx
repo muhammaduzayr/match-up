@@ -2,8 +2,6 @@
 import React, { useState, useEffect } from "react";
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   Alert,
@@ -12,19 +10,14 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { rtdb, auth } from "../firebaseConfig";
-import { ref, set } from "firebase/database";
+import { ref, get, runTransaction } from "firebase/database";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  dim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-  border: "rgba(0,0,0,0.05)",
-};
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text";
 
 export default function OrgRegister() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
 
   const [teamName, setTeamName] = useState("");
@@ -49,20 +42,35 @@ export default function OrgRegister() {
       return;
     }
 
+    // Canonical org key = slug (strip characters Firebase keys can't hold)
+    const slug = teamName
+      .trim()
+      .toLowerCase()
+      .replace(/[.#$\[\]\/]/g, "")
+      .replace(/\s+/g, "-");
+    if (!slug) {
+      Alert.alert("Invalid", "Please enter a valid team name.");
+      return;
+    }
+
     try {
       setLoading(true);
 
-      // 1) Create account (this signs the user in)
+      // 1) Make sure the name is free before creating an account
+      const existing = await get(ref(rtdb, `orgDirectory/${slug}`));
+      if (existing.exists()) {
+        Alert.alert("Name taken", "An organization with this name already exists.");
+        return;
+      }
+
+      // 2) Create account (this signs the user in)
       const cred = await createUserWithEmailAndPassword(
         auth,
         email.trim(),
         password
       );
 
-      // 2) Canonical org key = slug
-      const slug = teamName.trim().toLowerCase().replace(/\s+/g, "-");
-
-      // 3) Create org record ONLY under /orgDirectory/<slug>
+      // 3) Create org record ONLY under /orgDirectory/<slug>, never overwriting
       const orgPayload = {
         ownerUid: cred.user.uid,
         name: teamName.trim(),
@@ -74,7 +82,13 @@ export default function OrgRegister() {
         updatedAt: Date.now(),
       };
 
-      await set(ref(rtdb, `orgDirectory/${slug}`), orgPayload);
+      const tx = await runTransaction(ref(rtdb, `orgDirectory/${slug}`), (cur) =>
+        cur === null ? orgPayload : undefined
+      );
+      if (!tx.committed) {
+        Alert.alert("Name taken", "An organization with this name already exists.");
+        return;
+      }
 
       Alert.alert("Success", "Organization registered.", [
         {
@@ -99,7 +113,7 @@ export default function OrgRegister() {
     >
       <View style={s.topBar}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
       </View>
@@ -121,17 +135,17 @@ export default function OrgRegister() {
         <View style={s.row}>
           <TouchableOpacity
             onPress={() => setTag("MPL MY")}
-            style={[s.tagBtn, tag === "MPL MY" && { backgroundColor: C.purple }]}
+            style={[s.tagBtn, tag === "MPL MY" && { backgroundColor: C.accentFill }]}
           >
-            <Text style={[s.tagTxt, tag === "MPL MY" && { color: "#fff" }]}>
+            <Text style={[s.tagTxt, tag === "MPL MY" && { color: C.onAccent }]}>
               MPL MY
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setTag("MAL")}
-            style={[s.tagBtn, tag === "MAL" && { backgroundColor: C.purple }]}
+            style={[s.tagBtn, tag === "MAL" && { backgroundColor: C.accentFill }]}
           >
-            <Text style={[s.tagTxt, tag === "MAL" && { color: "#fff" }]}>
+            <Text style={[s.tagTxt, tag === "MAL" && { color: C.onAccent }]}>
               MAL
             </Text>
           </TouchableOpacity>
@@ -139,7 +153,7 @@ export default function OrgRegister() {
 
         <Text style={[s.label, { marginTop: 14 }]}>Tier (auto)</Text>
         <TextInput
-          style={[s.input, { backgroundColor: "#F0EDF4" }]}
+          style={[s.input, { backgroundColor: C.accentSoft, experimental_backgroundImage: undefined }]}
           value={tier}
           editable={false}
         />
@@ -179,7 +193,7 @@ export default function OrgRegister() {
           disabled={loading}
           onPress={handleSubmit}
         >
-          <Ionicons name="add" size={16} color="#fff" />
+          <Ionicons name="add" size={16} color={C.onAccent} />
           <Text style={s.primaryTxt}>{loading ? "Registering..." : "Register"}</Text>
         </TouchableOpacity>
       </View>
@@ -187,18 +201,19 @@ export default function OrgRegister() {
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   topBar: { paddingHorizontal: 16, paddingTop: 14, marginBottom: 10 },
   backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.purple, fontWeight: "500" },
-  card: { backgroundColor: C.card, borderRadius: 20, marginHorizontal: 16, padding: 16, gap: 12 },
-  title: { fontSize: 20, fontWeight: "700", color: C.text },
+  backTxt: { color: C.accent, fontFamily: "Barlow_500Medium" },
+  card: { backgroundColor: C.card, borderRadius: 3, marginHorizontal: 16, padding: 16, gap: 12 },
+  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
   subtitle: { color: C.dim, fontSize: 13, marginBottom: 6 },
-  label: { fontSize: 12, color: C.text, fontWeight: "500" },
+  label: { fontSize: 12, color: C.text, fontFamily: "Barlow_500Medium" },
   input: {
-    backgroundColor: "#F8F8FA",
-    borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     borderWidth: 1,
     borderColor: C.border,
     paddingHorizontal: 12,
@@ -206,19 +221,19 @@ const s = StyleSheet.create({
     color: C.text,
   },
   row: { flexDirection: "row", gap: 10, marginTop: 4 },
-  tagBtn: { flex: 1, backgroundColor: "#F1EDF9", borderRadius: 999, paddingVertical: 8, alignItems: "center" },
-  tagTxt: { color: C.text, fontSize: 12.5, fontWeight: "500" },
+  tagBtn: { flex: 1, backgroundColor: C.cardAlt, borderRadius: 3, paddingVertical: 8, alignItems: "center" },
+  tagTxt: { color: C.text, fontSize: 12.5, fontFamily: "Barlow_500Medium" },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F8F8FA",
-    borderWidth: 1, borderColor: C.border, borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderWidth: 1, borderColor: C.border, borderRadius: 3,
     paddingHorizontal: 12, paddingVertical: 9,
   },
   inputFlex: { flex: 1, color: C.text, fontSize: 14 },
   primaryBtn: {
-    marginTop: 18, backgroundColor: C.purple, height: 44, borderRadius: 999,
+    marginTop: 18, backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss, height: 44, borderRadius: 3,
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
   },
-  primaryTxt: { color: "#fff", fontWeight: "600" },
+  primaryTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
 });

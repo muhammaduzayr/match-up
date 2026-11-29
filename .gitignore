@@ -41,3 +41,9 @@ server/.env
 # generated native folders
 /ios
 /android
+
+# Firebase service account key for the server (never commit)
+server/serviceAccountKey.json
+
+# screenshot server request log
+server/requests.log

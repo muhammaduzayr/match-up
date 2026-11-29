@@ -2,11 +2,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  TextInput,
   Alert,
   ActivityIndicator,
 } from "react-native";
@@ -24,23 +22,9 @@ import {
   off,
 } from "firebase/database";
 import { useAuth } from "../../hooks/useAuth";
-
-const C = {
-  bg: "#F5F3F8",
-  card: "#FFFFFF",
-  text: "#222",
-  dim: "#6F7080",
-  purple: "#9B4B9C",
-  border: "#E6DFEE",
-  pill: {
-    pendingBg: "#FFF6E5",
-    pendingTx: "#A15E00",
-    acceptedBg: "#EAF9EF",
-    acceptedTx: "#0E7C49",
-    removedBg: "#FBECEE",
-    removedTx: "#9A2332",
-  },
-};
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text, TextInput } from "../../components/ui/Text";
+import { getMlBadge } from "../../utils/mlVerification";
 
 type T = {
   title: string;
@@ -53,6 +37,7 @@ type T = {
   format?: string;
   prize?: string;
   rulesText?: string;
+  requireOwnerVerified?: boolean;
   orgKey: string;
   ownerUid: string;
 };
@@ -68,6 +53,8 @@ type Team = {
 };
 
 export default function TournamentDetail() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const { tid } = useLocalSearchParams<{ tid: string }>();
   const [loading, setLoading] = useState(true);
@@ -112,13 +99,27 @@ export default function TournamentDetail() {
     return !!(t && uid && t.ownerUid === uid);
   }, [t, uid]);
 
+  // my active (not removed, not withdrawn) team
   const myTeamId = useMemo(() => {
     if (!uid) return null;
     for (const [id, tm] of Object.entries(teams || {})) {
-      if (tm.leaderUid === uid && !tm.removed) return id;
+      if (tm.leaderUid === uid && !tm.removed && !tm.withdrawn) return id;
     }
     return null;
   }, [teams, uid]);
+
+  // a team I withdrew earlier, reused when I rejoin
+  const myWithdrawnTeamId = useMemo(() => {
+    if (!uid) return null;
+    for (const [id, tm] of Object.entries(teams || {})) {
+      if (tm.leaderUid === uid && !tm.removed && tm.withdrawn) return id;
+    }
+    return null;
+  }, [teams, uid]);
+
+  const acceptedCount = countAccepted(teams);
+  const regClosedByDate = !!t?.regCloseAt && Date.now() > t.regCloseAt;
+  const registrationOpen = t?.status === "published" && !regClosedByDate;
 
   const join = async () => {
     if (!uid) {
@@ -126,6 +127,10 @@ export default function TournamentDetail() {
       return;
     }
     if (!t) return;
+    if (!registrationOpen) {
+      Alert.alert("Closed", "Registration for this tournament is closed.");
+      return;
+    }
     if (!teamName.trim() || !ign1.trim()) {
       Alert.alert("Missing", "Please fill team name and captain IGN.");
       return;
@@ -136,13 +141,26 @@ export default function TournamentDetail() {
     }
     try {
       setJoining(true);
-      const teamRef = push(ref(rtdb, `tournaments/${tid}/teams`));
+      if (t.requireOwnerVerified) {
+        const me = (await get(ref(rtdb, `profiles/${uid}`))).val();
+        if (getMlBadge(me) !== "owner") {
+          Alert.alert(
+            "Owner verified only",
+            "This tournament needs an Owner verified captain. Request it on Edit Profile."
+          );
+          return;
+        }
+      }
+      const teamRef = myWithdrawnTeamId
+        ? ref(rtdb, `tournaments/${tid}/teams/${myWithdrawnTeamId}`)
+        : push(ref(rtdb, `tournaments/${tid}/teams`));
       await update(teamRef, {
         leaderUid: uid,
         teamName: teamName.trim(),
         members: [{ ign: ign1.trim() }],
         joinedAt: Date.now(),
         status: "pending",
+        withdrawn: false,
       } as Team);
       setTeamName("");
       setIgn1("");
@@ -156,23 +174,10 @@ export default function TournamentDetail() {
   };
 
   // user withdraw (works for pending and accepted)
+  // (the slot count is derived from teams, so no counter to adjust here)
   const withdrawMyTeam = async () => {
     if (!uid || !myTeamId || !t) return;
-    const team = teams[myTeamId];
     try {
-      if (
-        team?.status === "accepted" &&
-        (t.maxTeams ? (t.teamsCount || 0) > 0 : true)
-      ) {
-        await runTransaction(
-          ref(rtdb, `tournaments/${tid}/teamsCount`),
-          (count) => {
-            const c = parseInt(String(count ?? 0), 10) || 0;
-            return c > 0 ? c - 1 : 0;
-          },
-          { applyLocally: false }
-        );
-      }
       await update(ref(rtdb, `tournaments/${tid}/teams/${myTeamId}`), {
         withdrawn: true,
         status: "pending",
@@ -192,24 +197,28 @@ export default function TournamentDetail() {
     if (tm.status === "accepted") return;
 
     try {
-      await runTransaction(
-        ref(rtdb, `tournaments/${tid}/teamsCount`),
-        (count) => {
-          const c = parseInt(String(count ?? 0), 10) || 0;
-          if (t.maxTeams && c >= t.maxTeams) {
-            return;
-          }
-          return c + 1;
+      // Count and accept in one transaction so two accepts can't overfill
+      const res = await runTransaction(
+        ref(rtdb, `tournaments/${tid}`),
+        (cur) => {
+          if (!cur) return cur;
+          const team = cur.teams?.[teamId];
+          if (!team || team.removed || team.withdrawn) return;
+          if (team.status === "accepted") return;
+          const c = countAccepted(cur.teams);
+          if (cur.maxTeams && c >= cur.maxTeams) return;
+          team.status = "accepted";
+          cur.teamsCount = c + 1;
+          return cur;
         },
         { applyLocally: false }
       );
-
-      await update(ref(rtdb, `tournaments/${tid}/teams/${teamId}`), {
-        status: "accepted",
-      });
+      if (!res.committed) {
+        Alert.alert("Full", "All slots are taken.");
+      }
     } catch (e: any) {
       console.log("accept error", e);
-      Alert.alert("Error", "Slots are full or cannot accept right now.");
+      Alert.alert("Error", "Could not accept right now.");
     }
   };
 
@@ -219,19 +228,12 @@ export default function TournamentDetail() {
     const tm = teams[teamId];
     if (!tm) return;
     try {
-      if (tm.status === "accepted" && (t.teamsCount || 0) > 0) {
-        await runTransaction(
-          ref(rtdb, `tournaments/${tid}/teamsCount`),
-          (count) => {
-            const c = parseInt(String(count ?? 0), 10) || 0;
-            return c > 0 ? c - 1 : 0;
-          },
-          { applyLocally: false }
-        );
-      }
       await update(ref(rtdb, `tournaments/${tid}/teams/${teamId}`), {
         removed: true,
         status: "pending",
+      });
+      await update(ref(rtdb, `tournaments/${tid}`), {
+        teamsCount: countAccepted({ ...teams, [teamId]: { ...tm, removed: true } }),
       });
     } catch (e: any) {
       console.log("remove error", e);
@@ -263,7 +265,7 @@ export default function TournamentDetail() {
   if (loading) {
     return (
       <View style={[s.container, { justifyContent: "center" }]}>
-        <ActivityIndicator color={C.purple} />
+        <ActivityIndicator color={C.accent} />
       </View>
     );
   }
@@ -272,7 +274,7 @@ export default function TournamentDetail() {
     return (
       <View style={[s.container, { padding: 16 }]}>
         <TouchableOpacity onPress={() => router.back()} style={s.backRow}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
         <Text style={[s.title, { marginTop: 16 }]}>Tournament not found</Text>
@@ -280,14 +282,14 @@ export default function TournamentDetail() {
     );
   }
 
-  const slots = `${t.teamsCount || 0}/${t.maxTeams} slots`;
+  const slots = `${acceptedCount}/${t.maxTeams} slots`;
 
   return (
     <View style={s.container}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
         <View style={s.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={s.backRow}>
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={s.backTxt}>Back</Text>
           </TouchableOpacity>
           <Text style={s.title}>{t.title}</Text>
@@ -307,8 +309,16 @@ export default function TournamentDetail() {
           <View style={{ height: 10 }} />
           <Text style={s.muted}>Registration</Text>
           <Text style={s.big}>
-            {t.status === "published" ? "Open" : "Closed"} • {slots}
+            {registrationOpen ? "Open" : "Closed"} • {slots}
           </Text>
+
+          {!!t.requireOwnerVerified && (
+            <>
+              <View style={{ height: 10 }} />
+              <Text style={s.muted}>Who can register</Text>
+              <Text style={s.big}>Owner verified captains only</Text>
+            </>
+          )}
 
           {!!t.format && (
             <>
@@ -358,7 +368,7 @@ export default function TournamentDetail() {
               .map(([id, tm]) => (
                 <View key={id} style={s.teamRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: C.text, fontWeight: "700" }}>
+                    <Text style={{ color: C.text, fontFamily: "Barlow_700Bold" }}>
                       {tm.teamName}
                     </Text>
                     <View style={{ marginTop: 4 }}>
@@ -403,14 +413,14 @@ export default function TournamentDetail() {
           <View style={{ flexDirection: "row", gap: 10 }}>
             {t.status !== "closed" && isOwner && (
               <TouchableOpacity style={s.primaryBtn} onPress={closeRegistration}>
-                <Ionicons name="lock-closed-outline" size={18} color="#fff" />
+                <Ionicons name="lock-closed-outline" size={18} color={C.onAccent} />
                 <Text style={s.primaryTxt}>Close registration</Text>
               </TouchableOpacity>
             )}
             {isCreator && (
               <TouchableOpacity style={[s.dangerBtn]} onPress={deleteTournament}>
-                <Ionicons name="trash-outline" size={18} color="#fff" />
-                <Text style={s.primaryTxt}>Delete</Text>
+                <Ionicons name="trash-outline" size={18} color={C.onDanger} />
+                <Text style={[s.primaryTxt, { color: C.onDanger }]}>Delete</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -419,7 +429,7 @@ export default function TournamentDetail() {
         {/* Join area for normal users */}
         {!isOwner &&
           !isCreator &&
-          t.status === "published" &&
+          registrationOpen &&
           !myTeamId && (
             <View style={s.card}>
               <Text style={[s.muted, { marginBottom: 6 }]}>
@@ -445,7 +455,7 @@ export default function TournamentDetail() {
                 <Ionicons
                   name="checkmark-circle-outline"
                   size={18}
-                  color="#fff"
+                  color={C.onAccent}
                 />
                 <Text style={s.primaryTxt}>
                   {joining ? "Joining..." : "Join"}
@@ -458,6 +468,13 @@ export default function TournamentDetail() {
   );
 }
 
+// accepted teams that are still in (not removed or withdrawn)
+function countAccepted(teams?: Record<string, Team> | null) {
+  return Object.values(teams || {}).filter(
+    (tm) => tm?.status === "accepted" && !tm.removed && !tm.withdrawn
+  ).length;
+}
+
 function StatusPill({
   status,
   withdrawn,
@@ -465,20 +482,21 @@ function StatusPill({
   status?: "pending" | "accepted";
   withdrawn?: boolean;
 }) {
+  const C = useTheme();
   if (withdrawn) {
     return (
       <View
         style={{
-          backgroundColor: C.pill.removedBg,
+          backgroundColor: C.dangerBg, experimental_backgroundImage: undefined,
           paddingHorizontal: 10,
           paddingVertical: 4,
-          borderRadius: 999,
+          borderRadius: 3,
         }}
       >
         <Text
           style={{
-            color: C.pill.removedTx,
-            fontWeight: "700",
+            color: C.danger,
+            fontFamily: "Barlow_700Bold",
             fontSize: 12,
           }}
         >
@@ -491,16 +509,16 @@ function StatusPill({
     return (
       <View
         style={{
-          backgroundColor: C.pill.acceptedBg,
+          backgroundColor: C.successBg, experimental_backgroundImage: undefined,
           paddingHorizontal: 10,
           paddingVertical: 4,
-          borderRadius: 999,
+          borderRadius: 3,
         }}
       >
         <Text
           style={{
-            color: C.pill.acceptedTx,
-            fontWeight: "700",
+            color: C.success,
+            fontFamily: "Barlow_700Bold",
             fontSize: 12,
           }}
         >
@@ -512,16 +530,16 @@ function StatusPill({
   return (
     <View
       style={{
-        backgroundColor: C.pill.pendingBg,
+        backgroundColor: C.warnBg, experimental_backgroundImage: undefined,
         paddingHorizontal: 10,
         paddingVertical: 4,
-        borderRadius: 999,
+        borderRadius: 3,
       }}
     >
       <Text
         style={{
-          color: C.pill.pendingTx,
-          fontWeight: "700",
+          color: C.warn,
+          fontFamily: "Barlow_700Bold",
           fontSize: 12,
         }}
       >
@@ -542,19 +560,22 @@ function SmallBtn({
   onPress: () => void;
   danger?: boolean;
 }) {
+  const C = useTheme();
+  const s = useStyles(makeS);
   return (
     <TouchableOpacity
       onPress={onPress}
-      style={[s.smallBtn, danger && { backgroundColor: "#E37B6A" }]}
+      style={[s.smallBtn, danger && { backgroundColor: C.danger, experimental_backgroundImage: undefined }]}
     >
-      <Ionicons name={icon} size={14} color="#fff" />
-      <Text style={s.smallBtnTxt}>{label}</Text>
+      <Ionicons name={icon} size={14} color={danger ? C.onDanger : C.onAccent} />
+      <Text style={[s.smallBtnTxt, danger && { color: C.onDanger }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -562,17 +583,17 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   backRow: { flexDirection: "row", alignItems: "center" },
-  backTxt: { color: C.purple, marginLeft: 4 },
-  title: { fontSize: 18, fontWeight: "700", color: C.text },
+  backTxt: { color: C.accent, marginLeft: 4 },
+  title: { fontSize: 20, fontFamily: "BarlowCondensed_700Bold", color: C.text },
   card: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 14,
     borderWidth: 1,
     borderColor: C.border,
     marginBottom: 12,
   },
-  big: { color: C.text, fontWeight: "600" },
+  big: { color: C.text, fontFamily: "Barlow_600SemiBold" },
   muted: { color: C.dim, fontSize: 12 },
   teamRow: {
     flexDirection: "row",
@@ -581,18 +602,18 @@ const s = StyleSheet.create({
     paddingVertical: 10,
   },
   input: {
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 12,
+    borderRadius: 3,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: C.text,
     marginTop: 8,
   },
   primaryBtn: {
-    backgroundColor: C.purple,
-    borderRadius: 12,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
+    borderRadius: 3,
     paddingVertical: 12,
     alignItems: "center",
     flexDirection: "row",
@@ -601,8 +622,8 @@ const s = StyleSheet.create({
     flex: 1,
   },
   dangerBtn: {
-    backgroundColor: "#E37B6A",
-    borderRadius: 12,
+    backgroundColor: C.danger, experimental_backgroundImage: undefined,
+    borderRadius: 3,
     paddingVertical: 12,
     alignItems: "center",
     flexDirection: "row",
@@ -610,15 +631,15 @@ const s = StyleSheet.create({
     gap: 8,
     flex: 1,
   },
-  primaryTxt: { color: "#fff", fontWeight: "700" },
+  primaryTxt: { color: C.onAccent, fontFamily: "Barlow_700Bold" },
   smallBtn: {
-    backgroundColor: C.purple,
-    borderRadius: 10,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
+    borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 7,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  smallBtnTxt: { color: "#fff", fontWeight: "700", fontSize: 12 },
+  smallBtnTxt: { color: C.onAccent, fontFamily: "Barlow_700Bold", fontSize: 12 },
 });

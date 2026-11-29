@@ -2,8 +2,6 @@
 import React, { useMemo, useState } from "react";
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
@@ -12,28 +10,21 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { auth, db } from "../firebaseConfig";
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  textDim: "#6F7682",
-  placeholder: "#A1A7B1",
-  purple: "rgba(172,101,173,1)",
-  teal: "rgba(92,154,179,1)",
-  warn: "#E37B6A",
-  border: "rgba(0,0,0,0.05)",
-};
+import { auth, rtdb } from "../firebaseConfig";
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+} from "firebase/auth";
+import { ref, set } from "firebase/database";
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text";
 
 export default function SignUpPage() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
 
   const [username, setUsername] = useState("");
-  const [birthdate, setBirthdate] = useState("");
-  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -46,17 +37,11 @@ export default function SignUpPage() {
     () => /\S+@\S+\.\S+/.test(email.trim()),
     [email]
   );
-  const isPhoneValid = useMemo(
-    () => /^\+?\d{7,15}$/.test(phone.trim()),
-    [phone]
-  );
   const passwordsMatch =
     password.trim().length >= 6 && password.trim() === confirm.trim();
 
   const canSubmit =
     username.trim().length > 0 &&
-    birthdate.trim().length > 0 &&
-    isPhoneValid &&
     isEmailValid &&
     passwordsMatch &&
     !loading;
@@ -72,22 +57,19 @@ export default function SignUpPage() {
         email.trim(),
         password
       );
-      const uid = cred.user.uid;
 
-      // Firestore write
-      await setDoc(doc(db, "users", uid), {
-        username: username.trim(),
+      // Same path the rest of the app reads profiles from
+      await set(ref(rtdb, `profiles/${cred.user.uid}`), {
         displayName: username.trim(),
-        birthdate: birthdate.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
-        createdAt: serverTimestamp(),
-        mlRank: "",
-        mlId: "",
-        bio: "",
+        updatedAt: Date.now(),
       });
 
-      router.push("/loginpage");
+      // Don't block signup if the verification email fails to send
+      sendEmailVerification(cred.user).catch((e) =>
+        console.log("verification email error:", e)
+      );
+
+      // AuthGate moves the new user to /home once they're signed in
     } catch (err: any) {
       console.log("signup error:", err);
       let msg = err?.message ?? "Something went wrong";
@@ -109,7 +91,7 @@ export default function SignUpPage() {
         <View style={s.container}>
           <View style={s.topBar}>
             <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-              <Ionicons name="chevron-back" size={22} color={C.teal} />
+              <Ionicons name="chevron-back" size={22} color={C.dim} />
               <Text style={s.backTxt}>Back</Text>
             </TouchableOpacity>
           </View>
@@ -127,64 +109,16 @@ export default function SignUpPage() {
                 <Ionicons
                   name="person-outline"
                   size={18}
-                  color={C.textDim}
+                  color={C.dim}
                   style={s.inputIcon}
                 />
                 <TextInput
                   value={username}
                   onChangeText={setUsername}
                   placeholder="e.g. matchplayer_01"
-                  placeholderTextColor={C.placeholder}
+                  placeholderTextColor={C.dim}
                   style={s.input}
                 />
-              </View>
-            </View>
-
-            {/* birthdate */}
-            <View style={s.field}>
-              <Text style={s.label}>Birthdate</Text>
-              <View style={s.inputRow}>
-                <Ionicons
-                  name="calendar-outline"
-                  size={18}
-                  color={C.textDim}
-                  style={s.inputIcon}
-                />
-                <TextInput
-                  value={birthdate}
-                  onChangeText={setBirthdate}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={C.placeholder}
-                  style={s.input}
-                />
-              </View>
-            </View>
-
-            {/* phone */}
-            <View style={s.field}>
-              <Text style={s.label}>Phone number</Text>
-              <View style={s.inputRow}>
-                <Ionicons
-                  name="call-outline"
-                  size={18}
-                  color={C.textDim}
-                  style={s.inputIcon}
-                />
-                <TextInput
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="+60 12 345 6789"
-                  placeholderTextColor={C.placeholder}
-                  keyboardType="phone-pad"
-                  style={s.input}
-                />
-                {!!phone && (
-                  <Ionicons
-                    name={isPhoneValid ? "checkmark-circle" : "alert-circle"}
-                    size={18}
-                    color={isPhoneValid ? C.teal : C.warn}
-                  />
-                )}
               </View>
             </View>
 
@@ -195,14 +129,14 @@ export default function SignUpPage() {
                 <Ionicons
                   name="mail-outline"
                   size={18}
-                  color={C.textDim}
+                  color={C.dim}
                   style={s.inputIcon}
                 />
                 <TextInput
                   value={email}
                   onChangeText={setEmail}
                   placeholder="you@example.com"
-                  placeholderTextColor={C.placeholder}
+                  placeholderTextColor={C.dim}
                   autoCapitalize="none"
                   keyboardType="email-address"
                   style={s.input}
@@ -211,7 +145,7 @@ export default function SignUpPage() {
                   <Ionicons
                     name={isEmailValid ? "checkmark-circle" : "alert-circle"}
                     size={18}
-                    color={isEmailValid ? C.teal : C.warn}
+                    color={isEmailValid ? C.dim : C.danger}
                   />
                 )}
               </View>
@@ -224,14 +158,14 @@ export default function SignUpPage() {
                 <Ionicons
                   name="lock-closed-outline"
                   size={18}
-                  color={C.textDim}
+                  color={C.dim}
                   style={s.inputIcon}
                 />
                 <TextInput
                   value={password}
                   onChangeText={setPassword}
                   placeholder="••••••••"
-                  placeholderTextColor={C.placeholder}
+                  placeholderTextColor={C.dim}
                   secureTextEntry={!showPwd}
                   style={s.input}
                 />
@@ -239,7 +173,7 @@ export default function SignUpPage() {
                   <Ionicons
                     name={showPwd ? "eye-off-outline" : "eye-outline"}
                     size={18}
-                    color={C.textDim}
+                    color={C.dim}
                   />
                 </TouchableOpacity>
               </View>
@@ -252,14 +186,14 @@ export default function SignUpPage() {
                 <Ionicons
                   name="lock-closed-outline"
                   size={18}
-                  color={C.textDim}
+                  color={C.dim}
                   style={s.inputIcon}
                 />
                 <TextInput
                   value={confirm}
                   onChangeText={setConfirm}
                   placeholder="Repeat password"
-                  placeholderTextColor={C.placeholder}
+                  placeholderTextColor={C.dim}
                   secureTextEntry={!showConfirm}
                   style={s.input}
                 />
@@ -267,7 +201,7 @@ export default function SignUpPage() {
                   <Ionicons
                     name={showConfirm ? "eye-off-outline" : "eye-outline"}
                     size={18}
-                    color={C.textDim}
+                    color={C.dim}
                   />
                 </TouchableOpacity>
               </View>
@@ -292,7 +226,7 @@ export default function SignUpPage() {
   onPress={() => router.push("/org-register")}
   style={{ marginTop: 14, alignSelf: "center" }}
 >
-  <Text style={{ color: C.purple, fontWeight: "600", fontSize: 13 }}>
+  <Text style={{ color: C.accent, fontFamily: "Barlow_600SemiBold", fontSize: 13 }}>
     Register as Organization
   </Text>
 </TouchableOpacity>
@@ -304,24 +238,25 @@ export default function SignUpPage() {
   );
 }
 
-const s = StyleSheet.create({
+const makeS = (C: Theme) =>
+  StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: C.bg,
+    backgroundColor: "transparent",
     paddingHorizontal: 18,
     paddingTop: 18,
     paddingBottom: 24,
   },
   topBar: { height: 44, justifyContent: "center" },
   backBtn: { flexDirection: "row", alignItems: "center", gap: 6 },
-  backTxt: { color: C.teal, fontSize: 14 },
+  backTxt: { color: C.dim, fontSize: 14 },
   header: { alignItems: "center", marginTop: 10, marginBottom: 4 },
-  title: { fontSize: 24, fontWeight: "600", color: C.text },
-  subtitle: { fontSize: 12, color: C.textDim, marginTop: 3 },
+  title: { fontSize: 26, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
+  subtitle: { fontSize: 12, color: C.dim, marginTop: 3 },
   card: {
     marginTop: 16,
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
     shadowColor: "#000",
     shadowOpacity: 0.05,
@@ -330,14 +265,14 @@ const s = StyleSheet.create({
     elevation: 2,
   },
   field: { marginBottom: 10 },
-  label: { fontSize: 12, color: C.textDim, marginBottom: 5 },
+  label: { fontSize: 12, color: C.dim, marginBottom: 5 },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F7F8FA",
+    backgroundColor: C.cardAlt,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 12,
+    borderRadius: 3,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 8,
@@ -345,14 +280,14 @@ const s = StyleSheet.create({
   inputIcon: { marginRight: 2 },
   input: { flex: 1, fontSize: 15, color: C.text },
   cta: {
-    backgroundColor: C.purple,
-    borderRadius: 14,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
+    borderRadius: 3,
     height: 48,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 14,
   },
   ctaDisabled: { opacity: 0.5 },
-  ctaTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  errorTxt: { color: C.warn, fontSize: 11, marginTop: 4 },
+  ctaTxt: { color: C.onAccent, fontSize: 18, fontFamily: "BarlowCondensed_700Bold" },
+  errorTxt: { color: C.danger, fontSize: 11, marginTop: 4 },
 });

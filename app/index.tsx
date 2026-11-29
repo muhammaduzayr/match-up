@@ -1,20 +1,21 @@
-﻿// app/index.tsx
+// app/index.tsx
 import React from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Image,
-  StatusBar,
   Dimensions,
 } from "react-native";
 import { useAuth } from "../hooks/useAuth";
 import { useRouter } from "expo-router";
+import { Theme, useStyles } from "../theme";
+import { Text } from "../components/ui/Text";
 
 const { height } = Dimensions.get("window");
 
 export default function IndexScreen() {
+  const s = useStyles(makeS);
   const { user, loading } = useAuth();
   const router = useRouter();
 
@@ -27,15 +28,17 @@ export default function IndexScreen() {
 
   return (
     <View style={s.container}>
-      <StatusBar barStyle="dark-content" />
-
       {/* Hero area */}
       <View style={s.hero}>
-        <View style={s.heroCircle}>
-          {/* <Image source={require("../assets/logo.png")} style={s.heroImg} resizeMode="contain" /> */}
-        </View>
+        <Image
+          source={require("../assets/images/mythic.png")}
+          style={s.heroImg}
+          resizeMode="contain"
+        />
 
-        <Text style={s.title}>Match-Up</Text>
+        <Text style={s.title}>
+          MATCH<Text style={s.titleAccent}>//UP</Text>
+        </Text>
         <Text style={s.subtitle}>
           Compete, connect, and climb to the top of the leaderboard.
         </Text>
@@ -72,18 +75,13 @@ export default function IndexScreen() {
   );
 }
 
-const COLORS = {
-  bg: "#F4F5F9",
-  text: "#161721",
-  textDim: "#757B86",
-  card: "#FFFFFF",
-  purple: "#AC65AD",
-};
-
-const s = StyleSheet.create({
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  heroImg: { width: 170, height: 170, marginBottom: 18 },
+  titleAccent: { color: C.accent },
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: "transparent",
     paddingHorizontal: 22,
     justifyContent: "space-between",
   },
@@ -93,32 +91,15 @@ const s = StyleSheet.create({
     justifyContent: "center",
     marginTop: height * 0.08,
   },
-  heroCircle: {
-    width: 240,
-    height: 240,
-    borderRadius: 999,
-    backgroundColor: COLORS.card,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 6 },
-    shadowRadius: 12,
-    marginBottom: 24,
-  },
-  heroImg: {
-    width: 180,
-    height: 180,
-  },
   title: {
-    fontSize: 32,
-    fontWeight: "700",
-    color: COLORS.text,
+    fontSize: 34,
+    fontFamily: "BarlowCondensed_800ExtraBold_Italic",
+    color: C.text,
     marginTop: 8,
   },
   subtitle: {
     fontSize: 15,
-    color: COLORS.textDim,
+    color: C.dim,
     textAlign: "center",
     marginTop: 8,
     paddingHorizontal: 30,
@@ -128,42 +109,42 @@ const s = StyleSheet.create({
     gap: 16,
   },
   primaryBtn: {
-    backgroundColor: COLORS.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     height: 56,
-    borderRadius: 16,
+    borderRadius: 3,
     alignItems: "center",
     justifyContent: "center",
   },
   primaryTxt: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "600",
+    color: C.onAccent,
+    fontSize: 19,
+    fontFamily: "BarlowCondensed_700Bold",
   },
   secondaryBtn: {
     backgroundColor: "transparent",
     height: 54,
-    borderRadius: 14,
+    borderRadius: 3,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.08)",
+    borderColor: C.border,
     alignItems: "center",
     justifyContent: "center",
   },
   secondaryTxt: {
-    color: COLORS.text,
+    color: C.text,
     fontSize: 16,
-    fontWeight: "500",
+    fontFamily: "Barlow_500Medium",
   },
   footer: {
     alignItems: "center",
     marginBottom: 14,
   },
   footerLink: {
-    color: COLORS.purple,
+    color: C.accent,
     fontSize: 13,
   },
   version: {
     marginTop: 8,
     fontSize: 11,
-    color: COLORS.textDim,
+    color: C.dim,
   },
 });

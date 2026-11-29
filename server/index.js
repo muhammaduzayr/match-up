@@ -1,30 +1,119 @@
 // server/index.js
 import express from "express";
 import bodyParser from "body-parser";
-import multer from "multer";
 import path from "path";
 import { fileURLToPath } from "url";
 import cors from "cors";
 import Tesseract from "tesseract.js";
 import sharp from "sharp";
+import fs from "fs";
+import admin from "firebase-admin";
+import { findMlId } from "./mlid.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const upload = multer({ storage: multer.memoryStorage() });
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
+// Firebase Admin: lets the server (not the app) set profiles/{uid}/mlVerified.
+// Key path comes from GOOGLE_APPLICATION_CREDENTIALS or server/serviceAccountKey.json.
+const DATABASE_URL =
+  process.env.FIREBASE_DATABASE_URL ||
+  "https://match-up-467bd-default-rtdb.asia-southeast1.firebasedatabase.app";
+const keyPath =
+  process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+  path.join(__dirname, "serviceAccountKey.json");
+let adminReady = false;
+// On a host, put the whole key JSON in the FIREBASE_SERVICE_ACCOUNT secret instead of a file
+const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
+  ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+  : fs.existsSync(keyPath)
+  ? JSON.parse(fs.readFileSync(keyPath, "utf8"))
+  : null;
+if (serviceAccount) {
+  admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount),
+    databaseURL: DATABASE_URL,
+  });
+  adminReady = true;
+} else {
+  console.warn(
+    `⚠️  No Firebase service account (FIREBASE_SERVICE_ACCOUNT or ${keyPath}). Screenshot endpoints are disabled.`
+  );
+}
+
+// behind a host's proxy, so req.protocol is https when the app used https
+app.set("trust proxy", true);
 app.use(cors());
 app.use(bodyParser.json({ limit: "20mb" }));
 app.use(bodyParser.urlencoded({ extended: true, limit: "20mb" }));
 
-// static for debugging + hero icons
-app.use("/debug", express.static(path.join(__dirname, "debug")));
 app.use("/hero-icons", express.static(path.join(__dirname, "hero-icons")));
 
-let lastStats = { current: null, all: null };
-let lastHeroes = [];
+app.get("/", (req, res) => {
+  res.json({ ok: true, ready: adminReady });
+});
+
+// One line per request (no images or tokens), in the terminal and server/requests.log
+const LOG_FILE = path.join(__dirname, "requests.log");
+function log(line) {
+  const entry = `${new Date().toISOString()} ${line}`;
+  console.log(entry);
+  fs.appendFile(LOG_FILE, entry + "\n", () => {});
+}
+log("server started");
+
+app.use((req, res, next) => {
+  if (req.method !== "POST") return next();
+  const started = Date.now();
+  const sendJson = res.json.bind(res);
+  res.json = (body) => {
+    res.locals.body = body;
+    return sendJson(body);
+  };
+  res.on("close", () => {
+    const b = req.body || {};
+    const ids =
+      req.path === "/verifyMlId"
+        ? ` sent id=${JSON.stringify(b.userMlId)} server=${JSON.stringify(b.userServerId)}`
+        : "";
+    const image = b.imageBase64 ? ` image=${Math.round(b.imageBase64.length / 1024)}KB` : "";
+    log(
+      `${req.path} -> ${res.writableFinished ? res.statusCode : "app gave up"}` +
+        `${ids}${image} ${((Date.now() - started) / 1000).toFixed(1)}s ${JSON.stringify(res.locals.body ?? null)}`
+    );
+  });
+  next();
+});
+
+// Each request does heavy OCR, so limit how often one user can call
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX = 30;
+const recentCalls = new Map(); // uid -> timestamps
+
+// Only signed-in app users may use the screenshot endpoints
+async function requireUser(req, res, next) {
+  if (!adminReady) {
+    return res.status(503).json({ error: "verification is not set up on the server" });
+  }
+  const authHeader = req.headers.authorization || "";
+  const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  try {
+    req.uid = (await admin.auth().verifyIdToken(idToken)).uid;
+  } catch {
+    return res.status(401).json({ error: "not signed in" });
+  }
+
+  const now = Date.now();
+  const calls = (recentCalls.get(req.uid) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (calls.length >= RATE_MAX) {
+    return res.status(429).json({ error: "too many requests, try again in a few minutes" });
+  }
+  calls.push(now);
+  recentCalls.set(req.uid, calls);
+  next();
+}
 
 /* =========================================================
    shared helpers
@@ -186,7 +275,7 @@ function buildCropsFor(meta) {
 /* =========================================================
    /readStats  (unchanged)
    ========================================================= */
-app.post("/readStats", async (req, res) => {
+app.post("/readStats", requireUser, async (req, res) => {
   try {
     const { imageBase64 } = req.body;
     if (!imageBase64) {
@@ -329,12 +418,6 @@ app.post("/readStats", async (req, res) => {
       rawLine: bestLine,
     };
 
-    if (season === "current") {
-      lastStats.current = payload;
-    } else {
-      lastStats.all = payload;
-    }
-
     return res.json(payload);
   } catch (err) {
     console.error("❌ /readStats error:", err);
@@ -343,142 +426,59 @@ app.post("/readStats", async (req, res) => {
 });
 
 // ----------------------------------------------------
-//  /verifyMlId  (multi-crop, digit-only, tolerant)
+//  /verifyMlId  (screenshot check; reading logic is in mlid.js)
 // ----------------------------------------------------
-app.post("/verifyMlId", async (req, res) => {
+app.post("/verifyMlId", requireUser, async (req, res) => {
   try {
-    const { imageBase64, userMlId } = req.body;
+    const uid = req.uid;
+    const { imageBase64 } = req.body;
+    // ignore spaces, brackets and other stray characters
+    const mlId = String(req.body.userMlId || "").replace(/\D/g, "");
+    const serverId = String(req.body.userServerId || "").replace(/\D/g, "");
     if (!imageBase64) {
       return res.status(400).json({ error: "imageBase64 is required" });
     }
-    if (!userMlId) {
-      return res.status(400).json({ error: "userMlId is required" });
+    if (!/^\d{6,12}$/.test(mlId) || !/^\d{3,6}$/.test(serverId)) {
+      return res.status(400).json({ error: "enter your ML ID and Server ID as numbers" });
     }
 
-    // helper: same style as your earlier code
-    const cleanAscii = (str = "") => str.replace(/[^\x20-\x7E]/g, " ");
+    const image = Buffer.from(stripBase64Prefix(imageBase64), "base64");
+    const { matched, detectedId, detectedServer } = await findMlId(image, mlId, serverId);
+    const reply = { success: true, detectedMlId: detectedId, detectedServerId: detectedServer };
 
-    const extractMlId = (rawText = "") => {
-      const text = cleanAscii(rawText)
-        .replace(/O/g, "0")
-        .replace(/[|]/g, "1")
-        .toUpperCase();
-
-      const candidates = text.match(/\d{6,12}/g) || [];
-      if (candidates.length === 0) return null;
-      // prefer 8–10 digits
-      for (const c of candidates) {
-        if (c.length >= 8 && c.length <= 10) return c;
-      }
-      return candidates[0];
-    };
-
-    // base64 -> buffer
-    const originalBuf = Buffer.from(stripBase64Prefix(imageBase64), "base64");
-
-    // normalize to a fixed width so our crop percentages work
-    const normalized = await sharp(originalBuf).resize({ width: 1280 }).toBuffer();
-    const meta = await sharp(normalized).metadata();
-    const w = meta.width || 1280;
-    const h = meta.height || 720;
-
-    // try several crops to cover phone/tablet placements
-    const crops = [
-      // tablet-ish (higher)
-      {
-        left: Math.round(0.13 * w),
-        top: Math.round(0.08 * h),
-        width: Math.round(0.38 * w),
-        height: Math.round(0.22 * h),
-      },
-      // phone-ish (a bit lower, a bit wider)
-      {
-        left: Math.round(0.13 * w),
-        top: Math.round(0.12 * h),
-        width: Math.round(0.45 * w),
-        height: Math.round(0.26 * h),
-      },
-      // safety (even lower & wider)
-      {
-        left: Math.round(0.10 * w),
-        top: Math.round(0.16 * h),
-        width: Math.round(0.55 * w),
-        height: Math.round(0.30 * h),
-      },
-    ];
-
-    const ocrTexts = [];
-
-    for (const c of crops) {
-      try {
-        const cropBuf = await sharp(normalized)
-          .extract(c)
-          .resize(c.width * 2)
-          .grayscale()
-          .toBuffer();
-
-        const {
-          data: { text },
-        } = await Tesseract.recognize(cropBuf, "eng", {
-          tessedit_char_whitelist: "0123456789",
-        });
-
-        if (text && text.trim()) {
-          ocrTexts.push(text);
-        }
-      } catch (e) {
-        // ignore bad crop
-      }
+    const db = admin.database();
+    const profile = db.ref(`profiles/${uid}`);
+    if (!matched) {
+      await profile.update({ mlVerified: false, verifiedMlId: null, verifiedServerId: null });
+      return res.json({ ...reply, verified: false, reason: "no-match" });
     }
 
-    // full-image fallback (important!)
-    try {
-      const {
-        data: { text },
-      } = await Tesseract.recognize(normalized, "eng", {
-        tessedit_char_whitelist: "0123456789",
-      });
-      if (text && text.trim()) {
-        ocrTexts.push(text);
-      }
-    } catch (e) {
-      // ignore
-    }
-
-    console.log("🟣 verifyMlId OCR chunks:\n" + ocrTexts.join("\n---\n"));
-
-    // try to extract from any chunk
-    let detected = null;
-    for (const t of ocrTexts) {
-      const maybe = extractMlId(t);
-      if (maybe) {
-        detected = maybe;
-        break;
-      }
-    }
-
-    // last chance: joined
-    if (!detected) {
-      detected = extractMlId(ocrTexts.join(" "));
-    }
-
-    const userStr = String(userMlId).trim();
-    let verified = false;
-
-    if (detected) {
-      if (detected === userStr) {
-        verified = true;
-      } else if (userStr.includes(detected) || detected.includes(userStr)) {
-        // handle 1 digit missing / extra
-        verified = true;
-      }
-    }
-
-    return res.json({
-      success: true,
-      detectedMlId: detected,
-      verified,
+    // One ML account per app account. Only the server and the admin write mlClaims.
+    const key = `${mlId}_${serverId}`;
+    const claim = await db.ref(`mlClaims/${key}`).transaction((cur) => {
+      if (cur && cur.uid !== uid) return; // someone else holds it: leave as is
+      return cur || { uid, level: "screenshot", at: Date.now() };
     });
+    if (!claim.committed || claim.snapshot.val()?.uid !== uid) {
+      return res.json({ ...reply, verified: false, reason: "claimed" });
+    }
+
+    // release a claim this user held on a different ID
+    const before = (await profile.get()).val() || {};
+    const oldKey = `${before.verifiedMlId}_${before.verifiedServerId}`;
+    if (before.verifiedMlId && oldKey !== key) {
+      await db.ref(`mlClaims/${oldKey}`).transaction((cur) => (cur?.uid === uid ? null : cur));
+    }
+
+    await profile.update({
+      mlId,
+      mlServerId: serverId,
+      mlVerified: true,
+      verifiedMlId: mlId,
+      verifiedServerId: serverId,
+    });
+
+    return res.json({ ...reply, verified: true });
   } catch (err) {
     console.error("verifyMlId error:", err);
     return res.status(500).json({ error: "verify failed" });
@@ -527,7 +527,7 @@ const HERO_LIBRARY = makeHeroLibrary();
 /* =========================================================
    /readFavoriteHeroes  (phone vs tablet, tweaked)
    ========================================================= */
-app.post("/readFavoriteHeroes", async (req, res) => {
+app.post("/readFavoriteHeroes", requireUser, async (req, res) => {
   try {
     const { imageBase64 } = req.body;
     if (!imageBase64) {
@@ -671,15 +671,13 @@ app.post("/readFavoriteHeroes", async (req, res) => {
       if (complete) {
         heroesOut.push({
           name: hHit.name,
-          iconUrl: `http://localhost:${PORT}/hero-icons/${hHit.name.toLowerCase()}.png`,
+          iconUrl: `${req.protocol}://${req.get("host")}/hero-icons/${hHit.name.toLowerCase()}.png`,
           heroPower,
           matches,
           winRate,
         });
       }
     }
-
-    lastHeroes = heroesOut;
 
     return res.json({
       success: true,
@@ -689,16 +687,6 @@ app.post("/readFavoriteHeroes", async (req, res) => {
     console.error("❌ /readFavoriteHeroes error:", err);
     return res.status(500).json({ error: "heroes ocr failed" });
   }
-});
-
-/* =========================================================
-   debug endpoints
-   ========================================================= */
-app.get("/stats", (req, res) => {
-  res.json(lastStats);
-});
-app.get("/heroes", (req, res) => {
-  res.json(lastHeroes);
 });
 
 app.listen(PORT, () => {

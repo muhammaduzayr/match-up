@@ -1,22 +1,22 @@
 // app/tournaments/new.tsx
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert } from "react-native";
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ref, push, set, update } from "firebase/database";
 import { rtdb, auth } from "../../firebaseConfig";
-
-const C = {
-  bg: "#F5F3F8",
-  card: "#FFFFFF",
-  text: "#222",
-  dim: "#6F7080",
-  purple: "#9B4B9C",
-  border: "#E6DFEE",
-  chipBg: "#EFE9F5",
-};
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text, TextInput } from "../../components/ui/Text";
 
 export default function NewTournament() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const { orgKey } = useLocalSearchParams<{ orgKey: string }>();
   const [title, setTitle] = useState("");
@@ -27,6 +27,7 @@ export default function NewTournament() {
   const [format, setFormat] = useState("BO3");
   const [prize, setPrize] = useState("");
   const [rulesText, setRulesText] = useState("");
+  const [ownerOnly, setOwnerOnly] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -41,7 +42,9 @@ export default function NewTournament() {
     }
     const max = parseInt(maxTeams || "0", 10) || 0;
     const start = safeDate(startAt);
-    const reg = safeDate(regCloseAt);
+    // registration stays open until the end of the chosen day
+    const regDay = safeDate(regCloseAt);
+    const reg = regDay ? regDay + 24 * 60 * 60 * 1000 - 1 : 0;
 
     try {
       setSaving(true);
@@ -60,6 +63,7 @@ export default function NewTournament() {
         format,
         prize,
         rulesText,
+        requireOwnerVerified: ownerOnly,
         orgKey,
         ownerUid: uid,
         createdAt: now,
@@ -83,7 +87,7 @@ export default function NewTournament() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         <View style={s.header}>
           <TouchableOpacity onPress={() => router.back()} style={s.backRow}>
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={s.backTxt}>Back</Text>
           </TouchableOpacity>
           <Text style={s.title}>New tournament</Text>
@@ -119,8 +123,14 @@ export default function NewTournament() {
           <Text style={[s.label, { marginTop: 10 }]}>Rules (short)</Text>
           <TextInput value={rulesText} onChangeText={setRulesText} placeholder="No smurfing, etc." style={[s.input, { height: 90 }]} multiline />
 
+          <Text style={[s.label, { marginTop: 10 }]}>Who can register</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Chip label="Any player" active={!ownerOnly} onPress={() => setOwnerOnly(false)} />
+            <Chip label="Owner verified captains" active={ownerOnly} onPress={() => setOwnerOnly(true)} />
+          </View>
+
           <TouchableOpacity style={[s.saveBtn, saving && { opacity: 0.6 }]} onPress={save} disabled={saving}>
-            <Ionicons name="save-outline" size={18} color="#fff" />
+            <Ionicons name="save-outline" size={18} color={C.onAccent} />
             <Text style={s.saveTxt}>{saving ? "Saving..." : "Publish"}</Text>
           </TouchableOpacity>
         </View>
@@ -130,6 +140,7 @@ export default function NewTournament() {
 }
 
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const s = useStyles(makeS);
   return (
     <TouchableOpacity onPress={onPress} style={[s.chip, active && s.chipActive]}>
       <Text style={[s.chipTxt, active && s.chipTxtActive]}>{label}</Text>
@@ -145,20 +156,21 @@ function safeDate(s: string) {
   return Number.isFinite(t) ? t : 0;
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
   backRow: { flexDirection: "row", alignItems: "center" },
-  backTxt: { color: C.purple, marginLeft: 4 },
-  title: { fontSize: 18, fontWeight: "700", color: C.text },
-  card: { backgroundColor: C.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: C.border },
+  backTxt: { color: C.accent, marginLeft: 4 },
+  title: { fontSize: 20, fontFamily: "BarlowCondensed_700Bold", color: C.text },
+  card: { backgroundColor: C.card, borderRadius: 3, padding: 14, borderWidth: 1, borderColor: C.border },
   label: { fontSize: 12, color: C.dim, marginBottom: 6 },
-  input: { backgroundColor: "#fff", borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: C.text },
+  input: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: 3, paddingHorizontal: 12, paddingVertical: 10, color: C.text },
   chipsRow: { flexDirection: "row", gap: 8 },
-  chip: { backgroundColor: C.chipBg, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipActive: { backgroundColor: C.purple },
+  chip: { backgroundColor: C.accentSoft, borderRadius: 3, paddingHorizontal: 12, paddingVertical: 6 },
+  chipActive: { backgroundColor: C.accentFill },
   chipTxt: { color: C.text, fontSize: 12 },
-  chipTxtActive: { color: "#fff", fontWeight: "600" },
-  saveBtn: { marginTop: 14, backgroundColor: C.purple, borderRadius: 12, paddingVertical: 12, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 },
-  saveTxt: { color: "#fff", fontWeight: "700" },
+  chipTxtActive: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
+  saveBtn: { marginTop: 14, backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss, borderRadius: 3, paddingVertical: 12, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 },
+  saveTxt: { color: C.onAccent, fontFamily: "Barlow_700Bold" },
 });

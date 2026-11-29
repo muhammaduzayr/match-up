@@ -2,11 +2,9 @@
 import React, { useEffect, useState, useMemo } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  TextInput,
   ActivityIndicator,
   Alert,
   Linking,
@@ -20,18 +18,13 @@ import {
   get,
   push,
   set,
+  update,
   onValue,
   remove,
 } from "firebase/database";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  dim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-  border: "rgba(0,0,0,0.05)",
-};
+import { notifyMatchmakingJoin } from "../utils/notifications";
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text"; // 👈 NEW
 
 const ALL_ROLES = ["Jungler", "Midlaner", "Explaner", "Goldlaner", "Roamer"];
 
@@ -80,6 +73,8 @@ type MatchPost = {
 };
 
 export default function MatchmakingScreen() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const { user, adminRole } = useAuth();
   const isCreator = adminRole === "creator";
@@ -290,22 +285,19 @@ export default function MatchmakingScreen() {
       const postsRef = dbRef(rtdb, "matchmaking/posts");
 
       if (editingPostId) {
-        const existing = posts.find((p) => p.id === editingPostId);
         const postRef = dbRef(
           rtdb,
           `matchmaking/posts/${editingPostId}`
         );
-        const payload: any = {
-          ownerUid: user.uid,
+        // update, not set: members who joined meanwhile must not be wiped
+        await update(postRef, {
           ownerName: userDisplayName || user.email || "Unknown player",
           roles: finalRoles,
           ranks: selectedRanks,
           notes: notes.trim(),
           lobbyLink: lobbyLink.trim(),
-          createdAt: editingOriginalCreatedAt ?? Date.now(),
-          members: existing?.members ?? {},
-        };
-        await set(postRef, payload);
+          updatedAt: Date.now(),
+        });
         resetForm();
       } else {
         // create new and auto-add owner
@@ -371,9 +363,9 @@ export default function MatchmakingScreen() {
     }
   };
 
-  // delete post (creator only)
+  // delete post (owner or creator)
   const deletePost = async (post: MatchPost) => {
-    if (!user || !isCreator) return;
+    if (!user || (!isCreator && post.ownerUid !== user.uid)) return;
     Alert.alert("Delete post", "Are you sure?", [
       { text: "Cancel", style: "cancel" },
       {
@@ -453,6 +445,17 @@ export default function MatchmakingScreen() {
         dbRef(rtdb, `matchmaking/posts/${post.id}/members/${user.uid}`),
         newMember
       );
+
+      // 👇 NEW: notify post owner that someone joined
+      if (post.ownerUid !== user.uid) {
+        await notifyMatchmakingJoin({
+          ownerUid: post.ownerUid,
+          postId: post.id,
+          requesterUid: user.uid,
+          requesterName:
+            userDisplayName || user.email || "Unknown player",
+        });
+      }
     } catch (err: any) {
       Alert.alert("Error", err?.message ?? "Failed to join");
     }
@@ -464,7 +467,7 @@ export default function MatchmakingScreen() {
     if (post.ownerUid === user.uid) {
       Alert.alert(
         "Can't leave",
-        "You are the owner. Ask creator to delete the post instead."
+        "You are the owner. Delete the post instead."
       );
       return;
     }
@@ -567,7 +570,7 @@ export default function MatchmakingScreen() {
       {/* top bar */}
       <View style={s.topBar}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
         <Text style={s.title}>Matchmaking</Text>
@@ -576,7 +579,7 @@ export default function MatchmakingScreen() {
 
       {loadingProfile ? (
         <View style={{ marginTop: 20, alignItems: "center" }}>
-          <ActivityIndicator color={C.purple} />
+          <ActivityIndicator color={C.accent} />
           <Text style={{ marginTop: 6, color: C.dim }}>
             Loading your profile...
           </Text>
@@ -700,10 +703,10 @@ export default function MatchmakingScreen() {
               disabled={creating}
             >
               {creating ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={C.onAccent} />
               ) : (
                 <>
-                  <Ionicons name="add" size={16} color="#fff" />
+                  <Ionicons name="add" size={16} color={C.onAccent} />
                   <Text style={s.primaryTxt}>
                     {editingPostId
                       ? "Update matchmaking post"
@@ -731,14 +734,14 @@ export default function MatchmakingScreen() {
             <TouchableOpacity
               style={[
                 s.chip,
-                !neededRoleFilter && { backgroundColor: C.purple },
+                !neededRoleFilter && { backgroundColor: C.accentFill },
               ]}
               onPress={() => setNeededRoleFilter(null)}
             >
               <Text
                 style={[
                   s.chipText,
-                  !neededRoleFilter && { color: "#fff" },
+                  !neededRoleFilter && { color: C.onAccent },
                 ]}
               >
                 All
@@ -749,7 +752,7 @@ export default function MatchmakingScreen() {
                 key={r}
                 style={[
                   s.chip,
-                  neededRoleFilter === r && { backgroundColor: C.purple },
+                  neededRoleFilter === r && { backgroundColor: C.accentFill },
                 ]}
                 onPress={() =>
                   setNeededRoleFilter(neededRoleFilter === r ? null : r)
@@ -758,7 +761,7 @@ export default function MatchmakingScreen() {
                 <Text
                   style={[
                     s.chipText,
-                    neededRoleFilter === r && { color: "#fff" },
+                    neededRoleFilter === r && { color: C.onAccent },
                   ]}
                 >
                   {r}
@@ -769,7 +772,7 @@ export default function MatchmakingScreen() {
 
           {/* list */}
           {loadingPosts ? (
-            <ActivityIndicator style={{ marginTop: 10 }} color={C.purple} />
+            <ActivityIndicator style={{ marginTop: 10 }} color={C.accent} />
           ) : filteredPosts.length === 0 ? (
             <Text style={{ color: C.dim, marginTop: 6 }}>
               No compatible posts right now.
@@ -846,7 +849,7 @@ export default function MatchmakingScreen() {
                                 <Ionicons
                                   name="close"
                                   size={14}
-                                  color="#fff"
+                                  color={C.onDanger}
                                 />
                               </TouchableOpacity>
                             )}
@@ -883,25 +886,25 @@ export default function MatchmakingScreen() {
                       <Ionicons
                         name="game-controller"
                         size={14}
-                        color={C.purple}
+                        color={C.accent}
                       />
                       <Text style={s.chatTxt}>Enter Game</Text>
                     </TouchableOpacity>
 
                     {user ? (
-                      isCreator ? (
+                      isCreator || isOwner ? (
                         <TouchableOpacity
                           style={[
                             s.joinBtn,
-                            { backgroundColor: "#FCE4E4" },
+                            { backgroundColor: C.dangerBg, experimental_backgroundImage: undefined },
                           ]}
                           onPress={() => deletePost(post)}
                         >
                           <Text
                             style={{
-                              color: "#B34747",
+                              color: C.danger,
                               fontSize: 12.5,
-                              fontWeight: "500",
+                              fontFamily: "Barlow_500Medium",
                             }}
                           >
                             Delete
@@ -921,7 +924,7 @@ export default function MatchmakingScreen() {
                             (lobbyFull ||
                               roleTaken ||
                               !myRoleRequested) && {
-                              backgroundColor: "#ddd",
+                              backgroundColor: C.cardAlt, experimental_backgroundImage: undefined,
                             },
                           ]}
                           onPress={() => {
@@ -957,10 +960,11 @@ export default function MatchmakingScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const makeS = (C: Theme) =>
+  StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: C.bg,
+    backgroundColor: "transparent",
     paddingHorizontal: 18,
   },
   topBar: {
@@ -971,15 +975,15 @@ const s = StyleSheet.create({
     marginBottom: 14,
   },
   backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.purple, fontWeight: "500" },
-  title: { fontSize: 16, fontWeight: "600", color: C.text },
+  backTxt: { color: C.accent, fontFamily: "Barlow_500Medium" },
+  title: { fontSize: 18, fontFamily: "BarlowCondensed_700Bold", color: C.text },
   card: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
     marginBottom: 16,
   },
-  label: { fontSize: 12, color: C.text, fontWeight: "500" },
+  label: { fontSize: 12, color: C.text, fontFamily: "Barlow_500Medium" },
   helperText: { fontSize: 11, color: C.dim, marginTop: 2 },
   chipRowWrap: {
     flexDirection: "row",
@@ -988,25 +992,25 @@ const s = StyleSheet.create({
     marginTop: 8,
   },
   chip: {
-    backgroundColor: "#F1EDF9",
+    backgroundColor: C.cardAlt,
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
   },
   chipActive: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill,
   },
   chipText: { fontSize: 12, color: C.text },
-  chipTextActive: { color: "#fff" },
+  chipTextActive: { color: C.onAccent },
   warningText: {
     marginTop: 8,
     fontSize: 11,
-    color: "#B34747",
+    color: C.danger,
   },
   input: {
     marginTop: 6,
-    backgroundColor: "#F8F8FA",
-    borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     borderWidth: 1,
     borderColor: C.border,
     paddingHorizontal: 12,
@@ -1016,31 +1020,31 @@ const s = StyleSheet.create({
   },
   primaryBtn: {
     marginTop: 16,
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     height: 42,
-    borderRadius: 999,
+    borderRadius: 3,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
   },
-  primaryTxt: { color: "#fff", fontWeight: "600" },
+  primaryTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 17,
+    fontFamily: "BarlowCondensed_700Bold",
     color: C.text,
     marginBottom: 6,
   },
   postCard: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
+    backgroundColor: C.card,
+    borderRadius: 3,
     padding: 14,
     marginBottom: 10,
   },
-  postTitle: { fontSize: 14.5, fontWeight: "600", color: C.text },
+  postTitle: { fontSize: 14.5, fontFamily: "Barlow_600SemiBold", color: C.text },
   postMeta: { fontSize: 12, color: C.dim, marginTop: 2 },
   postNotes: { fontSize: 12.5, color: C.text, marginTop: 6 },
-  postOwner: { fontSize: 11, color: "#AAA", marginTop: 6, marginBottom: 2 },
+  postOwner: { fontSize: 11, color: C.dim, marginTop: 6, marginBottom: 2 },
   slotsText: {
     fontSize: 11,
     color: C.dim,
@@ -1054,23 +1058,23 @@ const s = StyleSheet.create({
   },
   lobbySlotFilled: {
     flex: 1,
-    backgroundColor: "#F3E8FF",
-    borderRadius: 12,
+    backgroundColor: C.accentSoft,
+    borderRadius: 3,
     padding: 6,
     position: "relative",
     minHeight: 60,
   },
   lobbySlotEmpty: {
     flex: 1,
-    backgroundColor: "#F1F1F2",
-    borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     alignItems: "center",
     justifyContent: "center",
     minHeight: 60,
   },
   lobbyName: {
     fontSize: 11.5,
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
     color: C.text,
   },
   lobbySub: {
@@ -1082,17 +1086,17 @@ const s = StyleSheet.create({
     position: "absolute",
     top: 4,
     right: 4,
-    backgroundColor: C.purple,
-    borderRadius: 999,
+    backgroundColor: C.accentFill,
+    borderRadius: 3,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  ownerTagTxt: { color: "#fff", fontSize: 9 },
+  ownerTagTxt: { color: C.onAccent, fontSize: 9 },
   kickBtn: {
     position: "absolute",
     top: 4,
     right: 4,
-    backgroundColor: "#B34747",
+    backgroundColor: C.danger,
     width: 20,
     height: 20,
     borderRadius: 10,
@@ -1111,15 +1115,15 @@ const s = StyleSheet.create({
     gap: 4,
   },
   chatTxt: {
-    color: C.purple,
+    color: C.accent,
     fontSize: 12,
-    fontWeight: "500",
+    fontFamily: "Barlow_500Medium",
   },
   joinBtn: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: 3,
   },
-  joinTxt: { color: "#fff", fontSize: 12.5, fontWeight: "500" },
+  joinTxt: { color: C.onAccent, fontSize: 12.5, fontFamily: "Barlow_500Medium" },
 });

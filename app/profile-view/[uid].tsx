@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   ActivityIndicator,
   TouchableOpacity,
@@ -13,14 +12,10 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ref, get } from "firebase/database";
 import { rtdb } from "../../firebaseConfig";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  textDim: "#6F7682",
-  purple: "rgba(172,101,173,1)",
-};
+import { findUserSquad, SquadRef } from "../../utils/squads";
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text } from "../../components/ui/Text";
+import { MlBadge } from "../../components/MlBadge";
 
 const RANK_LOGOS: Record<string, any> = {
   Warrior: require("../../assets/images/warrior.png"),
@@ -45,13 +40,20 @@ type ProfileData = {
   avatarUrl?: string;
   role?: string;
   mlVerified?: boolean;
+  verifiedMlId?: string;
+  verifiedServerId?: string;
+  mlServerId?: string;
+  ownerVerified?: string;
 };
 
 export default function ProfileViewScreen() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const { uid } = useLocalSearchParams<{ uid: string }>();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [theirSquad, setTheirSquad] = useState<SquadRef | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -71,6 +73,11 @@ export default function ProfileViewScreen() {
             setProfile(null);
           }
         }
+        try {
+          setTheirSquad(await findUserSquad(uid));
+        } catch (e) {
+          console.log("profile view squad lookup error", e);
+        }
       } catch (e) {
         console.log("profile view load error", e);
       } finally {
@@ -83,8 +90,8 @@ export default function ProfileViewScreen() {
   if (loading) {
     return (
       <View style={[s.container, { justifyContent: "center" }]}>
-        <ActivityIndicator color={C.purple} />
-        <Text style={{ marginTop: 8, color: C.textDim }}>Loading profile…</Text>
+        <ActivityIndicator color={C.accent} />
+        <Text style={{ marginTop: 8, color: C.dim }}>Loading profile…</Text>
       </View>
     );
   }
@@ -93,7 +100,7 @@ export default function ProfileViewScreen() {
     return (
       <View style={[s.container, { justifyContent: "center", padding: 24 }]}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtnTop}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
         <Text style={{ marginTop: 16, color: C.text, fontSize: 16 }}>
@@ -120,7 +127,9 @@ export default function ProfileViewScreen() {
     profile.mlId && profile.mlId.trim() !== "" ? profile.mlId : "—";
 
   const squad =
-    (profile.squad && profile.squad.trim() !== ""
+    (theirSquad
+      ? theirSquad.name
+      : profile.squad && profile.squad.trim() !== ""
       ? profile.squad
       : profile.location && profile.location.trim() !== ""
       ? profile.location
@@ -150,7 +159,7 @@ export default function ProfileViewScreen() {
       {/* top bar */}
       <View style={s.topBar}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={s.backTxt}>Back</Text>
         </TouchableOpacity>
       </View>
@@ -167,21 +176,13 @@ export default function ProfileViewScreen() {
             />
           ) : (
             <View style={s.avatarPlaceholder}>
-              <Ionicons name="person-outline" size={38} color={C.purple} />
+              <Ionicons name="person-outline" size={38} color={C.accent} />
             </View>
           )}
         </View>
         <Text style={s.name}>{displayName}</Text>
         <Text style={s.sub}>Mobile Legends player</Text>
-        {profile.mlVerified ? (
-          <Text style={{ color: "#22c55e", marginTop: 4, fontSize: 12 }}>
-            ML profile verified
-          </Text>
-        ) : (
-          <Text style={{ color: "#f97316", marginTop: 4, fontSize: 12 }}>
-            Not verified
-          </Text>
-        )}
+        <MlBadge profile={profile} />
 
         <View style={s.rankInfoRow}>
           <View style={s.rankChip}>
@@ -231,8 +232,9 @@ export default function ProfileViewScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   topBar: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -246,11 +248,11 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 3, color: C.purple, fontWeight: "500" },
+  backTxt: { marginLeft: 3, color: C.accent, fontFamily: "Barlow_500Medium" },
   headerCard: {
     backgroundColor: C.card,
     marginHorizontal: 18,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 20,
     alignItems: "center",
   },
@@ -266,57 +268,57 @@ const s = StyleSheet.create({
     width: 150,
     height: 150,
     borderRadius: 999,
-    backgroundColor: "rgba(172,101,173,0.12)",
+    backgroundColor: C.accentSoft,
   },
   avatarImg: { width: 125, height: 125, borderRadius: 999 },
   avatarPlaceholder: {
     width: 110,
     height: 110,
     borderRadius: 999,
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     alignItems: "center",
     justifyContent: "center",
   },
-  name: { fontSize: 20, fontWeight: "700", color: C.text },
-  sub: { color: C.textDim, marginTop: 4 },
+  name: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
+  sub: { color: C.dim, marginTop: 4 },
   rankInfoRow: { flexDirection: "row", gap: 10, marginTop: 16 },
   rankChip: {
-    backgroundColor: "#F1EDFF",
-    borderRadius: 12,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     paddingHorizontal: 14,
     paddingVertical: 8,
     minWidth: 145,
   },
-  rankChipLabel: { fontSize: 12, color: C.textDim, marginBottom: 4 },
+  rankChipLabel: { fontSize: 12, color: C.dim, marginBottom: 4 },
   rankChipContent: { flexDirection: "row", alignItems: "center", gap: 6 },
   rankChipImg: { width: 26, height: 26 },
-  rankChipValue: { fontSize: 14, fontWeight: "600", color: C.text },
+  rankChipValue: { fontSize: 14, fontFamily: "Barlow_600SemiBold", color: C.text },
   infoCard: {
     backgroundColor: C.card,
     marginHorizontal: 18,
     marginTop: 16,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
   },
-  infoLabel: { color: C.textDim, fontSize: 13 },
+  infoLabel: { color: C.dim, fontSize: 13 },
   infoValue: {
     color: C.text,
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: "Barlow_500Medium",
     marginTop: 2,
   },
   divider: {
     height: 1,
-    backgroundColor: "rgba(0,0,0,0.05)",
+    backgroundColor: C.border,
     marginVertical: 10,
   },
   bioCard: {
     backgroundColor: C.card,
     marginHorizontal: 18,
     marginTop: 16,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
   },
-  bioTitle: { fontWeight: "600", marginBottom: 6, color: C.text },
-  bioTxt: { color: C.textDim, lineHeight: 20 },
+  bioTitle: { fontFamily: "Barlow_600SemiBold", marginBottom: 6, color: C.text },
+  bioTxt: { color: C.dim, lineHeight: 20 },
 });

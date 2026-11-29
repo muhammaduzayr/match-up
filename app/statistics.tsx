@@ -1,154 +1,21 @@
 // app/statistics.tsx
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Image } from "react-native";
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Image,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { ref as dbRef, onValue } from "firebase/database";
 import { rtdb } from "../firebaseConfig";
 import { useAuth } from "../hooks/useAuth";
-
-const C = {
-  bg: "#F6F7FB",
-  card: "#FFFFFF",
-  text: "#1E1E1E",
-  dim: "#6F7682",
-  red: "#E9AFA9",
-  green: "#CFE9CB",
-  purple: "#CFCDF6",
-};
+import { LOCAL_HERO_ICONS } from "../utils/heroIcons";
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text } from "../components/ui/Text";
 
 // local hero icons
-const LOCAL_HERO_ICONS: Record<string, any> = {
- chip: require("../assets/hero-icons/chip.png"),
-  gloo: require("../assets/hero-icons/gloo.png"),
-  alpha: require("../assets/hero-icons/alpha.png"),
-  "lapu-lapu": require("../assets/hero-icons/lapu-lapu.png"),
-  kaja: require("../assets/hero-icons/kaja.png"),
-  masha: require("../assets/hero-icons/masha.png"),
-  phoveus: require("../assets/hero-icons/phoveus.png"),
-  aulus: require("../assets/hero-icons/aulus.png"),
-  kalea: require("../assets/hero-icons/kalea.png"),
-  lukas: require("../assets/hero-icons/lukas.png"),
-  suyou: require("../assets/hero-icons/suyou.png"),
-  lylia: require("../assets/hero-icons/lylia.png"),
-  zhuxin: require("../assets/hero-icons/zhuxin.png"),
-  zetian: require("../assets/hero-icons/zetian.png"),
-  obsidia: require("../assets/hero-icons/obsidia.png"),
-  fanny: require("../assets/hero-icons/fanny.png"),
-  hayabusa: require("../assets/hero-icons/hayabusa.png"),
-  gusion: require("../assets/hero-icons/gusion.png"),
-  lancelot: require("../assets/hero-icons/lancelot.png"),
-  selena: require("../assets/hero-icons/selena.png"),
-  helcurt: require("../assets/hero-icons/helcurt.png"),
-  karina: require("../assets/hero-icons/karina.png"),
-  natalia: require("../assets/hero-icons/natalia.png"),
-  saber: require("../assets/hero-icons/saber.png"),
-  hanzo: require("../assets/hero-icons/hanzo.png"),
-  ling: require("../assets/hero-icons/ling.png"),
-  benedetta: require("../assets/hero-icons/benedetta.png"),
-  aamon: require("../assets/hero-icons/aamon.png"),
-  joy: require("../assets/hero-icons/joy.png"),
-  nolan: require("../assets/hero-icons/nolan.png"),
-  aldous: require("../assets/hero-icons/aldous.png"),
-  alucard: require("../assets/hero-icons/alucard.png"),
-  argus: require("../assets/hero-icons/argus.png"),
-  badang: require("../assets/hero-icons/badang.png"),
-  balmond: require("../assets/hero-icons/balmond.png"),
-  bane: require("../assets/hero-icons/bane.png"),
-  chou: require("../assets/hero-icons/chou.png"),
-  dyrroth: require("../assets/hero-icons/dyrroth.png"),
-  freya: require("../assets/hero-icons/freya.png"),
-  guinevere: require("../assets/hero-icons/guinevere.png"),
-  hilda: require("../assets/hero-icons/hilda.png"),
-  jawhead: require("../assets/hero-icons/jawhead.png"),
-  khaleed: require("../assets/hero-icons/khaleed.png"),
-  leomord: require("../assets/hero-icons/leomord.png"),
-  martis: require("../assets/hero-icons/martis.png"),
-  minsitthar: require("../assets/hero-icons/minsitthar.png"),
-  paquito: require("../assets/hero-icons/paquito.png"),
-  ruby: require("../assets/hero-icons/ruby.png"),
-  silvanna: require("../assets/hero-icons/silvanna.png"),
-  sun: require("../assets/hero-icons/sun.png"),
-  thamuz: require("../assets/hero-icons/thamuz.png"),
-  terizla: require("../assets/hero-icons/terizla.png"),
-  "x-borg": require("../assets/hero-icons/x-borg.png"),
-  "yu-zhong": require("../assets/hero-icons/yu-zhong.png"),
-  zilong: require("../assets/hero-icons/zilong.png"),
-  julian: require("../assets/hero-icons/julian.png"),
-  yin: require("../assets/hero-icons/yin.png"),
-  arlott: require("../assets/hero-icons/arlott.png"),
-  cici: require("../assets/hero-icons/cici.png"),
-  akai: require("../assets/hero-icons/akai.png"),
-  atlas: require("../assets/hero-icons/atlas.png"),
-  barats: require("../assets/hero-icons/barats.png"),
-  baxia: require("../assets/hero-icons/baxia.png"),
-  edith: require("../assets/hero-icons/edith.png"),
-  franco: require("../assets/hero-icons/franco.png"),
-  gatotkaca: require("../assets/hero-icons/gatotkaca.png"),
-  grock: require("../assets/hero-icons/grock.png"),
-  hylos: require("../assets/hero-icons/hylos.png"),
-  johnson: require("../assets/hero-icons/johnson.png"),
-  khufra: require("../assets/hero-icons/khufra.png"),
-  lolita: require("../assets/hero-icons/lolita.png"),
-  minotaur: require("../assets/hero-icons/minotaur.png"),
-  tigreal: require("../assets/hero-icons/tigreal.png"),
-  uranus: require("../assets/hero-icons/uranus.png"),
-  belerick: require("../assets/hero-icons/belerick.png"),
-  fredrinn: require("../assets/hero-icons/fredrinn.png"),
-  alice: require("../assets/hero-icons/alice.png"),
-  aurora: require("../assets/hero-icons/aurora.png"),
-  cecilion: require("../assets/hero-icons/cecilion.png"),
-  "change": require("../assets/hero-icons/change.png"),
-  cyclops: require("../assets/hero-icons/cyclops.png"),
-  eudora: require("../assets/hero-icons/eudora.png"),
-  esmeralda: require("../assets/hero-icons/esmeralda.png"),
-  gord: require("../assets/hero-icons/gord.png"),
-  harith: require("../assets/hero-icons/harith.png"),
-  harley: require("../assets/hero-icons/harley.png"),
-  kadita: require("../assets/hero-icons/kadita.png"),
-  kagura: require("../assets/hero-icons/kagura.png"),
-  lunox: require("../assets/hero-icons/lunox.png"),
-  "luo-yi": require("../assets/hero-icons/luo-yi.png"),
-  nana: require("../assets/hero-icons/nana.png"),
-  odette: require("../assets/hero-icons/odette.png"),
-  pharsa: require("../assets/hero-icons/pharsa.png"),
-  valir: require("../assets/hero-icons/valir.png"),
-  valentina: require("../assets/hero-icons/valentina.png"),
-  vexana: require("../assets/hero-icons/vexana.png"),
-  yve: require("../assets/hero-icons/yve.png"),
-  zhask: require("../assets/hero-icons/zhask.png"),
-  xavier: require("../assets/hero-icons/xavier.png"),
-  novaria: require("../assets/hero-icons/novaria.png"),
-  bruno: require("../assets/hero-icons/bruno.png"),
-  brody: require("../assets/hero-icons/brody.png"),
-  beatrix: require("../assets/hero-icons/beatrix.png"),
-  claude: require("../assets/hero-icons/claude.png"),
-  clint: require("../assets/hero-icons/clint.png"),
-  granger: require("../assets/hero-icons/granger.png"),
-  hanabi: require("../assets/hero-icons/hanabi.png"),
-  irithel: require("../assets/hero-icons/irithel.png"),
-  karrie: require("../assets/hero-icons/karrie.png"),
-  kimmy: require("../assets/hero-icons/kimmy.png"),
-  layla: require("../assets/hero-icons/layla.png"),
-  lesley: require("../assets/hero-icons/lesley.png"),
-  melissa: require("../assets/hero-icons/melissa.png"),
-  miya: require("../assets/hero-icons/miya.png"),
-  moskov: require("../assets/hero-icons/moskov.png"),
-  natan: require("../assets/hero-icons/natan.png"),
-  "popol-and-kupa": require("../assets/hero-icons/popol-and-kupa.png"),
-  roger: require("../assets/hero-icons/roger.png"),
-  wanwan: require("../assets/hero-icons/wanwan.png"),
-  "yi-sun-shin": require("../assets/hero-icons/yi-sun-shin.png"),
-  ixia: require("../assets/hero-icons/ixia.png"),
-  angela: require("../assets/hero-icons/angela.png"),
-  carmilla: require("../assets/hero-icons/carmilla.png"),
-  diggie: require("../assets/hero-icons/diggie.png"),
-  estes: require("../assets/hero-icons/estes.png"),
-  faramis: require("../assets/hero-icons/faramis.png"),
-  floryn: require("../assets/hero-icons/floryn.png"),
-  rafaela: require("../assets/hero-icons/rafaela.png"),
-  mathilda: require("../assets/hero-icons/mathilda.png"),
-};
 
 type MlStat = {
   matches?: number | string | null;
@@ -165,6 +32,8 @@ type FavHero = {
 };
 
 export default function StatisticsScreen() {
+  const C = useTheme();
+  const s = useStyles(makeS);
   const router = useRouter();
   const { user } = useAuth();
 
@@ -213,7 +82,7 @@ export default function StatisticsScreen() {
   return (
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 30 }}>
       <View style={s.header}>
-        <Ionicons name="chevron-back" size={22} color="#A35AC7" onPress={() => router.back()} />
+        <Ionicons name="chevron-back" size={22} color={C.accent} onPress={() => router.back()} />
         <Text style={s.headerTitle}>Statistics</Text>
         <View style={{ width: 22 }} />
       </View>
@@ -222,15 +91,15 @@ export default function StatisticsScreen() {
       <View style={s.card}>
         <Text style={s.sectionTitle}>Current season</Text>
         <View style={s.row}>
-          <View style={[s.statBox, { backgroundColor: C.red }]}>
+          <View style={[s.statBox, { backgroundColor: C.dangerBg }]}>
             <Text style={s.statLabel}>Matches</Text>
             <Text style={s.statValue}>{formatNum(current.matches)}</Text>
           </View>
-          <View style={[s.statBox, { backgroundColor: C.green }]}>
+          <View style={[s.statBox, { backgroundColor: C.successBg, experimental_backgroundImage: undefined }]}>
             <Text style={s.statLabel}>Win rate</Text>
             <Text style={s.statValue}>{formatWinRate(current.winRate)}</Text>
           </View>
-          <View style={[s.statBox, { backgroundColor: C.purple }]}>
+          <View style={[s.statBox, { backgroundColor: C.accentSoft, experimental_backgroundImage: undefined }]}>
             <Text style={s.statLabel}>MVP</Text>
             <Text style={s.statValue}>{formatNum(current.mvp)}</Text>
           </View>
@@ -241,15 +110,15 @@ export default function StatisticsScreen() {
       <View style={s.card}>
         <Text style={s.sectionTitle}>All seasons</Text>
         <View style={s.row}>
-          <View style={[s.statBox, { backgroundColor: C.red }]}>
+          <View style={[s.statBox, { backgroundColor: C.dangerBg }]}>
             <Text style={s.statLabel}>Matches</Text>
             <Text style={s.statValue}>{formatNum(allSeason.matches)}</Text>
           </View>
-          <View style={[s.statBox, { backgroundColor: C.green }]}>
+          <View style={[s.statBox, { backgroundColor: C.successBg, experimental_backgroundImage: undefined }]}>
             <Text style={s.statLabel}>Win rate</Text>
             <Text style={s.statValue}>{formatWinRate(allSeason.winRate)}</Text>
           </View>
-          <View style={[s.statBox, { backgroundColor: C.purple }]}>
+          <View style={[s.statBox, { backgroundColor: C.accentSoft, experimental_backgroundImage: undefined }]}>
             <Text style={s.statLabel}>MVP</Text>
             <Text style={s.statValue}>{formatNum(allSeason.mvp)}</Text>
           </View>
@@ -293,8 +162,9 @@ export default function StatisticsScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F6F7FB" },
+const makeS = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -305,45 +175,45 @@ const s = StyleSheet.create({
   headerTitle: {
     flex: 1,
     textAlign: "center",
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#1E1E1E",
+    fontSize: 20,
+    fontFamily: "BarlowCondensed_700Bold",
+    color: C.text,
   },
   card: {
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     marginHorizontal: 18,
     marginTop: 14,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 17,
+    fontFamily: "BarlowCondensed_700Bold",
     marginBottom: 12,
-    color: "#1E1E1E",
+    color: C.text,
   },
   row: { flexDirection: "row", gap: 10 },
   statBox: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 3,
     paddingVertical: 16,
     paddingHorizontal: 10,
   },
-  statLabel: { fontSize: 12, color: "#4A4A4A" },
+  statLabel: { fontSize: 12, color: C.text },
   statValue: {
-    fontSize: 20,
-    fontWeight: "700",
+    fontSize: 22,
+    fontFamily: "BarlowCondensed_800ExtraBold_Italic",
     marginTop: 6,
-    color: "#1E1E1E",
+    color: C.text,
   },
-  emptyText: { fontSize: 12, color: "#6F7682" },
+  emptyText: { fontSize: 12, color: C.dim },
 
   /* hero section styling */
   heroRowCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F2EAFF",
-    borderRadius: 16,
+    backgroundColor: C.accentSoft,
+    borderRadius: 3,
     paddingVertical: 10,
     paddingHorizontal: 12,
     marginTop: 10,
@@ -355,21 +225,21 @@ const s = StyleSheet.create({
   heroImg: {
     width: 58,
     height: 58,
-    borderRadius: 10,
+    borderRadius: 3,
     resizeMode: "contain",
     marginRight: 10,
   },
   heroFallback: {
     width: 58,
     height: 58,
-    borderRadius: 10,
-    backgroundColor: "#A35AC7",
+    borderRadius: 3,
+    backgroundColor: C.accentFill,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
   },
-  heroFallbackText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  heroFallbackText: { color: C.onAccent, fontFamily: "BarlowCondensed_700Bold", fontSize: 18 },
   heroTextContainer: { flex: 1 },
-  heroName: { fontSize: 15, fontWeight: "600", textTransform: "capitalize" },
-  heroSub: { fontSize: 12, color: "#6F7682", marginTop: 4 },
+  heroName: { fontSize: 17, fontFamily: "BarlowCondensed_700Bold", textTransform: "capitalize" },
+  heroSub: { fontSize: 12, color: C.dim, marginTop: 4 },
 });

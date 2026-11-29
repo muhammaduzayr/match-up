@@ -2,30 +2,21 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Image,
   ScrollView,
   ActivityIndicator,
   Alert,
-  TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ref, get, update } from "firebase/database";
 import { rtdb, auth } from "../firebaseConfig";
 import { signOut } from "firebase/auth";
-
-const C = {
-  bg: "#F4F5F9",
-  card: "#FFFFFF",
-  text: "#161721",
-  dim: "#757B86",
-  purple: "#AC65AD",
-  border: "rgba(0,0,0,0.08)",
-  soft: "#F1ECF8",
-};
+import { Theme, useStyles, useTheme } from "../theme";
+import { Text, TextInput } from "../components/ui/Text";
+import { ThemeSwitch } from "../components/ui/ThemeSwitch";
 
 type Org = {
   name?: string;
@@ -45,6 +36,8 @@ type Org = {
 type RosterItem = { key: string; ign: string; role: string };
 
 export default function OrgProfile() {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   const router = useRouter();
   const { orgKey } = useLocalSearchParams();
   const key = typeof orgKey === "string" ? orgKey : "";
@@ -129,11 +122,13 @@ export default function OrgProfile() {
 
   // ------- ROSTER actions -------
   const addPlayer = () => {
-    const nextIndex = rosterDraft.length + 1;
-    setRosterDraft((prev) => [
-      ...prev,
-      { key: `player${nextIndex}`, ign: "", role: "" },
-    ]);
+    setRosterDraft((prev) => {
+      // pick the first playerN key not already used, so no row is overwritten
+      const used = new Set(prev.map((p) => p.key));
+      let n = prev.length + 1;
+      while (used.has(`player${n}`)) n++;
+      return [...prev, { key: `player${n}`, ign: "", role: "" }];
+    });
   };
 
   const removePlayer = (idx: number) => {
@@ -152,7 +147,9 @@ export default function OrgProfile() {
     try {
       const obj: Record<string, { ign: string; role: string }> = {};
       rosterDraft.forEach((p, i) => {
-        const k = p.key || `player${i + 1}`;
+        if (!p.ign.trim() && !p.role.trim()) return; // skip blank rows
+        let k = p.key || `player${i + 1}`;
+        while (obj[k]) k = `${k}_`; // never let two rows share a key
         obj[k] = { ign: p.ign.trim(), role: p.role.trim() };
       });
 
@@ -196,7 +193,7 @@ export default function OrgProfile() {
   if (loading) {
     return (
       <View style={[styles.container, { justifyContent: "center" }]}>
-        <ActivityIndicator color={C.purple} />
+        <ActivityIndicator color={C.accent} />
       </View>
     );
   }
@@ -205,13 +202,13 @@ export default function OrgProfile() {
     return (
       <View style={[styles.container, { padding: 16 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
-          <Ionicons name="chevron-back" size={22} color={C.purple} />
+          <Ionicons name="chevron-back" size={22} color={C.accent} />
           <Text style={styles.backTxt}>Back</Text>
         </TouchableOpacity>
         <Text style={[styles.title, { marginTop: 16 }]}>Organization</Text>
         <Text style={{ marginTop: 10, color: C.dim }}>
           Organization not found. Open this screen via org login/register so it
-          receives <Text style={{ fontWeight: "700" }}>orgKey</Text>.
+          receives <Text style={{ fontFamily: "Barlow_700Bold" }}>orgKey</Text>.
         </Text>
       </View>
     );
@@ -229,7 +226,7 @@ export default function OrgProfile() {
         {/* header */}
         <View style={styles.headerTop}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={styles.backTxt}>Back</Text>
           </TouchableOpacity>
 
@@ -239,7 +236,7 @@ export default function OrgProfile() {
             }
             style={styles.editBtn}
           >
-            <Ionicons name="create-outline" size={18} color="#fff" />
+            <Ionicons name="create-outline" size={18} color={C.onAccent} />
             <Text style={styles.editTxt}>Edit</Text>
           </TouchableOpacity>
         </View>
@@ -251,7 +248,7 @@ export default function OrgProfile() {
               <Image source={{ uri: logoUri }} style={styles.avatar} />
             ) : (
               <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                <Ionicons name="business-outline" size={34} color={C.purple} />
+                <Ionicons name="business-outline" size={34} color={C.accent} />
               </View>
             )}
           </View>
@@ -304,17 +301,17 @@ export default function OrgProfile() {
                     setEditRoster(false);
                   }}
                 >
-                  <Ionicons name="close-outline" size={18} color={C.purple} />
+                  <Ionicons name="close-outline" size={18} color={C.accent} />
                   <Text style={styles.btnGhostTxt}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.btnPrimary} onPress={saveRoster}>
-                  <Ionicons name="save-outline" size={18} color="#fff" />
+                  <Ionicons name="save-outline" size={18} color={C.onAccent} />
                   <Text style={styles.btnPrimaryTxt}>Save</Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <TouchableOpacity style={styles.btnPrimary} onPress={() => setEditRoster(true)}>
-                <Ionicons name="create-outline" size={18} color="#fff" />
+                <Ionicons name="create-outline" size={18} color={C.onAccent} />
                 <Text style={styles.btnPrimaryTxt}>Edit roster</Text>
               </TouchableOpacity>
             )}
@@ -343,7 +340,7 @@ export default function OrgProfile() {
                       style={styles.input}
                     />
                     <TouchableOpacity style={styles.removeBtn} onPress={() => removePlayer(idx)}>
-                      <Ionicons name="trash-outline" size={16} color="#fff" />
+                      <Ionicons name="trash-outline" size={16} color={C.onAccent} />
                       <Text style={styles.removeTxt}>Remove</Text>
                     </TouchableOpacity>
                   </>
@@ -360,8 +357,8 @@ export default function OrgProfile() {
 
             {editRoster && (
               <TouchableOpacity style={[styles.rosterCard, styles.addCard]} onPress={addPlayer}>
-                <Ionicons name="add-circle-outline" size={28} color={C.purple} />
-                <Text style={{ color: C.purple, fontWeight: "600", marginTop: 6 }}>
+                <Ionicons name="add-circle-outline" size={28} color={C.accent} />
+                <Text style={{ color: C.accent, fontFamily: "Barlow_600SemiBold", marginTop: 6 }}>
                   Add player
                 </Text>
               </TouchableOpacity>
@@ -382,17 +379,17 @@ export default function OrgProfile() {
                     setEditingStats(false);
                   }}
                 >
-                  <Ionicons name="close-outline" size={18} color={C.purple} />
+                  <Ionicons name="close-outline" size={18} color={C.accent} />
                   <Text style={styles.btnGhostTxt}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.btnPrimary} onPress={saveStats}>
-                  <Ionicons name="save-outline" size={18} color="#fff" />
+                  <Ionicons name="save-outline" size={18} color={C.onAccent} />
                   <Text style={styles.btnPrimaryTxt}>Save</Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <TouchableOpacity style={styles.btnPrimary} onPress={() => setEditingStats(true)}>
-                <Ionicons name="create-outline" size={18} color="#fff" />
+                <Ionicons name="create-outline" size={18} color={C.onAccent} />
                 <Text style={styles.btnPrimaryTxt}>Edit stats</Text>
               </TouchableOpacity>
             )}
@@ -439,9 +436,11 @@ export default function OrgProfile() {
           )}
         </View>
 
+        <ThemeSwitch />
+
         {/* logout */}
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={18} color="#fff" />
+          <Ionicons name="log-out-outline" size={18} color={C.onDanger} />
           <Text style={styles.logoutTxt}>Logout</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -465,9 +464,11 @@ function toRosterList(org: Org): RosterItem[] {
 }
 
 function StatCard({ label, value }: { label: string; value: number }) {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.statCard}>
-      <Ionicons name="trophy-outline" size={22} color={C.purple} />
+      <Ionicons name="trophy-outline" size={22} color={C.accent} />
       <Text style={styles.statTitle}>{label}</Text>
       <Text style={styles.statNum}>{value}</Text>
     </View>
@@ -483,9 +484,11 @@ function StatInput({
   value: number;
   onChange: (n: number) => void;
 }) {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.statCard}>
-      <Ionicons name="trophy-outline" size={22} color={C.purple} />
+      <Ionicons name="trophy-outline" size={22} color={C.accent} />
       <Text style={styles.statTitle}>{label}</Text>
       <TextInput
         value={String(value)}
@@ -501,9 +504,10 @@ function StatInput({
 }
 
 /* ------------------------------- styles ------------------------------- */
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
-  title: { fontSize: 24, fontWeight: "700", color: C.text },
+const makeStyles = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
+  title: { fontSize: 26, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
   headerTop: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -512,22 +516,22 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   backRow: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 4, color: C.purple, fontSize: 15 },
+  backTxt: { marginLeft: 4, color: C.accent, fontSize: 15 },
   editBtn: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: 3,
   },
-  editTxt: { color: "#fff", fontWeight: "600" },
+  editTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
 
   topCard: {
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     marginTop: 16,
     marginHorizontal: 16,
-    borderRadius: 20,
+    borderRadius: 3,
     alignItems: "center",
     paddingHorizontal: 16,
     paddingTop: 40,
@@ -538,42 +542,42 @@ const styles = StyleSheet.create({
     height: 118,
     borderRadius: 999,
     borderWidth: 5,
-    borderColor: "rgba(172, 101, 173, 0.25)",
+    borderColor: C.border,
     alignItems: "center",
     justifyContent: "center",
   },
   avatar: { width: 105, height: 105, borderRadius: 999 },
   avatarPlaceholder: {
-    backgroundColor: "#F2E8F6",
+    backgroundColor: C.accentSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  orgName: { marginTop: 14, fontSize: 22, fontWeight: "700", color: C.text },
+  orgName: { marginTop: 14, fontSize: 24, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
   subtitle: { marginTop: 4, color: C.dim, fontSize: 14 },
   verifyPill: {
     marginTop: 8,
-    backgroundColor: "#FFE6F1",
+    backgroundColor: C.dangerBg,
     paddingHorizontal: 16,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: 3,
   },
-  verifyTxt: { color: "#D27C9C", fontWeight: "600" },
+  verifyTxt: { color: C.danger, fontFamily: "Barlow_600SemiBold" },
   topRow: { flexDirection: "row", gap: 14, marginTop: 18 },
   smallCard: {
     flex: 1,
-    backgroundColor: "#F4EDFF",
-    borderRadius: 12,
+    backgroundColor: C.accentSoft,
+    borderRadius: 3,
     paddingVertical: 10,
     paddingHorizontal: 18,
   },
   smallLabel: { fontSize: 12, color: C.dim },
-  smallValue: { fontSize: 14, fontWeight: "600", color: C.text },
+  smallValue: { fontSize: 14, fontFamily: "Barlow_600SemiBold", color: C.text },
 
   sectionCard: {
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     marginTop: 16,
     marginHorizontal: 16,
-    borderRadius: 18,
+    borderRadius: 3,
     padding: 16,
   },
   sectionHeader: {
@@ -582,109 +586,109 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "600", color: C.text },
+  sectionTitle: { fontSize: 18, fontFamily: "BarlowCondensed_700Bold", color: C.text },
 
   // 2-column roster grid
   grid2: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
   rosterCard: {
     width: "48%",
-    backgroundColor: "#F8F7FC",
-    borderRadius: 14,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     padding: 12,
     borderWidth: 1,
     borderColor: C.border,
     marginBottom: 12,
   },
-  ignTxt: { fontWeight: "700", color: C.text, marginBottom: 8 },
+  ignTxt: { fontFamily: "Barlow_700Bold", color: C.text, marginBottom: 8 },
   rolePill: {
     alignSelf: "flex-start",
-    backgroundColor: C.soft,
-    borderRadius: 999,
+    backgroundColor: C.accentSoft,
+    borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  roleTxt: { color: C.purple, fontWeight: "600", fontSize: 12 },
+  roleTxt: { color: C.accent, fontFamily: "Barlow_600SemiBold", fontSize: 12 },
 
   // inputs/buttons for roster edit
   rosterLabel: { fontSize: 12, color: C.dim, marginBottom: 6 },
   input: {
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 10,
+    borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 8,
     color: C.text,
     marginBottom: 8,
   },
   removeBtn: {
-    backgroundColor: "#E37B6A",
+    backgroundColor: C.danger, experimental_backgroundImage: undefined,
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 3,
   },
-  removeTxt: { color: "#fff", fontWeight: "600", fontSize: 12 },
+  removeTxt: { color: C.onDanger, fontFamily: "Barlow_600SemiBold", fontSize: 12 },
   addCard: { alignItems: "center", justifyContent: "center" },
 
   // shared buttons
   btnPrimary: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 3,
     marginLeft: 10,
   },
-  btnPrimaryTxt: { color: "#fff", fontWeight: "600", fontSize: 12 },
+  btnPrimaryTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold", fontSize: 12 },
   btnGhost: {
-    backgroundColor: "#F4EDFF",
+    backgroundColor: C.accentSoft,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 3,
   },
-  btnGhostTxt: { color: C.purple, fontWeight: "600", fontSize: 12 },
+  btnGhostTxt: { color: C.accent, fontFamily: "Barlow_600SemiBold", fontSize: 12 },
 
   // stats styles
   statsRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
   statCard: {
     width: "48%",
-    backgroundColor: "#F8F7FC",
-    borderRadius: 14,
+    backgroundColor: C.cardAlt,
+    borderRadius: 3,
     padding: 14,
     borderWidth: 1,
     borderColor: C.border,
     alignItems: "center",
   },
   statTitle: { color: C.dim, fontSize: 12, marginTop: 6, textAlign: "center" },
-  statNum: { color: C.text, fontSize: 20, fontWeight: "700", marginTop: 6 },
+  statNum: { color: C.text, fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", marginTop: 6 },
   statInput: {
     marginTop: 6,
     width: 80,
     textAlign: "center",
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 10,
+    borderRadius: 3,
     paddingVertical: 6,
     color: C.text,
-    fontWeight: "700",
+    fontFamily: "Barlow_700Bold",
   },
 
   logoutBtn: {
     marginHorizontal: 16,
     marginTop: 18,
-    backgroundColor: "#E37B6A",
+    backgroundColor: C.danger,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: 3,
   },
-  logoutTxt: { color: "#fff", fontWeight: "600" },
+  logoutTxt: { color: C.onDanger, fontFamily: "Barlow_600SemiBold" },
 });

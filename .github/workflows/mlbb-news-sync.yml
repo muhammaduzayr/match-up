@@ -18,11 +18,8 @@ jobs:
         with:
           node-version: 20
 
-      # 1) install main app deps (puppeteer is here)
-      - name: Install root dependencies
-        run: npm install
-
-      # 2) install deps for the tools/mlbb-news-sync package (firebase-admin, cheerio)
+      # the sync tool has its own deps (firebase-admin, cheerio, puppeteer),
+      # so the whole Expo app doesn't need installing
       - name: Install news-sync dependencies
         run: |
           cd tools/mlbb-news-sync

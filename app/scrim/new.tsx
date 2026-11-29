@@ -2,27 +2,18 @@
 import React, { useEffect, useState } from "react";
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
   ActivityIndicator,
   ScrollView,
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { ref, get, push, set } from "firebase/database";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { ref, get, push, set, update } from "firebase/database";
 import { rtdb, auth } from "../../firebaseConfig";
-
-const C = {
-  bg: "#F5F3F8",
-  card: "#FFFFFF",
-  text: "#222",
-  dim: "#6F7080",
-  purple: "#9B4B9C",
-  purpleSoft: "rgba(155, 75, 156, 0.12)",
-};
+import { Theme, useStyles, useTheme } from "../../theme";
+import { Text, TextInput } from "../../components/ui/Text";
 
 type SquadInfo = {
   id: string;
@@ -31,8 +22,12 @@ type SquadInfo = {
 };
 
 export default function NewScrimScreen() {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
   const router = useRouter();
   const uid = auth.currentUser?.uid || null;
+  const params = useLocalSearchParams<{ scrimId?: string }>();
+  const editId = typeof params.scrimId === "string" ? params.scrimId : "";
 
   const [loading, setLoading] = useState(true);
   const [squad, setSquad] = useState<SquadInfo | null>(null);
@@ -68,6 +63,21 @@ export default function NewScrimScreen() {
             });
           }
         }
+
+        // Editing: prefill from the existing scrim
+        if (editId) {
+          const scrimSnap = await get(ref(rtdb, `scrims/${editId}`));
+          const v = scrimSnap.val();
+          if (!v || v.ownerLeaderUid !== uid) {
+            Alert.alert("Not found", "You can only edit your own scrims.");
+            router.back();
+            return;
+          }
+          setMatchFormat(v.matchFormat || "BO3");
+          setTimeText(v.timeText || "");
+          setRankRequirement(v.rankRequirement || "");
+          setNotes(v.notes || "");
+        }
       } catch (e) {
         console.log("new scrim: load squad error", e);
         setSquad(null);
@@ -76,7 +86,7 @@ export default function NewScrimScreen() {
       }
     };
     load();
-  }, [uid]);
+  }, [uid, editId]);
 
   const handleCreate = async () => {
     if (!uid || !squad) return;
@@ -88,6 +98,19 @@ export default function NewScrimScreen() {
 
     try {
       setSaving(true);
+
+      if (editId) {
+        await update(ref(rtdb, `scrims/${editId}`), {
+          matchFormat: matchFormat.trim(),
+          timeText: timeText.trim(),
+          rankRequirement: rankRequirement.trim(),
+          notes: notes.trim(),
+          updatedAt: Date.now(),
+        });
+        router.replace({ pathname: "/scrim/[scrimId]", params: { scrimId: editId } });
+        return;
+      }
+
       const parentRef = ref(rtdb, "scrims");
       const scrimRef = push(parentRef);
       const createdAt = Date.now();
@@ -130,7 +153,7 @@ export default function NewScrimScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.center]}>
-        <ActivityIndicator color={C.purple} />
+        <ActivityIndicator color={C.accent} />
         <Text style={[styles.message, { marginTop: 8 }]}>Loading squad…</Text>
       </View>
     );
@@ -159,10 +182,10 @@ export default function NewScrimScreen() {
         {/* top bar */}
         <View style={styles.topBar}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={22} color={C.purple} />
+            <Ionicons name="chevron-back" size={22} color={C.accent} />
             <Text style={styles.backTxt}>Back</Text>
           </TouchableOpacity>
-          <Text style={styles.topTitle}>Create scrim</Text>
+          <Text style={styles.topTitle}>{editId ? "Edit scrim" : "Create scrim"}</Text>
           <View style={{ width: 60 }} />
         </View>
 
@@ -234,11 +257,13 @@ export default function NewScrimScreen() {
           disabled={saving}
         >
           {saving ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={C.onAccent} />
           ) : (
             <>
-              <Ionicons name="checkmark" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>Post scrim</Text>
+              <Ionicons name="checkmark" size={18} color={C.onAccent} />
+              <Text style={styles.primaryBtnText}>
+                {editId ? "Save changes" : "Post scrim"}
+              </Text>
             </>
           )}
         </TouchableOpacity>
@@ -247,10 +272,11 @@ export default function NewScrimScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+const makeStyles = (C: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: "transparent" },
   center: { justifyContent: "center", alignItems: "center", padding: 24 },
-  title: { fontSize: 20, fontWeight: "700", color: C.text, marginBottom: 8 },
+  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text, marginBottom: 8 },
   message: { textAlign: "center", color: C.dim, fontSize: 14 },
   topBar: {
     flexDirection: "row",
@@ -259,39 +285,39 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   backBtn: { flexDirection: "row", alignItems: "center" },
-  backTxt: { marginLeft: 3, color: C.purple, fontWeight: "500" },
-  topTitle: { fontSize: 16, fontWeight: "600", color: C.text },
+  backTxt: { marginLeft: 3, color: C.accent, fontFamily: "Barlow_500Medium" },
+  topTitle: { fontSize: 18, fontFamily: "BarlowCondensed_700Bold", color: C.text },
   card: {
     backgroundColor: C.card,
-    borderRadius: 16,
+    borderRadius: 3,
     padding: 16,
     marginTop: 10,
   },
   label: { fontSize: 13, color: C.dim, marginBottom: 4 },
-  squadName: { fontSize: 15, fontWeight: "600", color: C.text },
+  squadName: { fontSize: 17, fontFamily: "BarlowCondensed_700Bold", color: C.text },
   squadTier: { fontSize: 12, color: C.dim, marginTop: 2 },
   formatRow: { flexDirection: "row", gap: 8 },
   formatChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: C.purpleSoft,
+    borderRadius: 3,
+    backgroundColor: C.accentSoft,
   },
   formatChipActive: {
-    backgroundColor: C.purple,
+    backgroundColor: C.accentFill,
   },
-  formatChipText: { fontSize: 13, color: C.purple, fontWeight: "500" },
-  formatChipTextActive: { color: "#fff" },
+  formatChipText: { fontSize: 13, color: C.accent, fontFamily: "Barlow_500Medium" },
+  formatChipTextActive: { color: C.onAccent },
   input: {
     marginTop: 4,
-    borderRadius: 12,
+    borderRadius: 3,
     borderWidth: 1,
-    borderColor: "#E3D7F0",
+    borderColor: C.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 13,
     color: C.text,
-    backgroundColor: "#fff",
+    backgroundColor: C.card,
   },
   primaryBtn: {
     marginTop: 18,
@@ -300,9 +326,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 24,
     paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: C.purple,
+    borderRadius: 3,
+    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
     gap: 8,
   },
-  primaryBtnText: { color: "#fff", fontWeight: "600" },
+  primaryBtnText: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
 });

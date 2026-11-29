@@ -7,7 +7,6 @@ import { initializeAuth } from "firebase/auth";
 import { getReactNativePersistence } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getDatabase } from "firebase/database";
-import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -32,10 +31,7 @@ const auth = initializeAuth(app, {
 // RTDB (you’re using it for profiles)
 const rtdb = getDatabase(app);
 
-// Firestore (optional)
-const db = getFirestore(app);
-
 // Storage (for ML screenshot if you upload)
 const storage = getStorage(app);
 
-export { app, auth, rtdb, db, storage };
+export { app, auth, rtdb, storage };

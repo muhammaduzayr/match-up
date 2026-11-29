@@ -1,0 +1,515 @@
+// Match-Up admin website. Uses the same Firebase project and logins as the phone app;
+// the database rules decide what each account may do, not this page.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js";
+import {
+  getAuth, connectAuthEmulator, setPersistence, browserSessionPersistence,
+  signInWithEmailAndPassword, onAuthStateChanged, signOut,
+} from "https://www.gstatic.com/firebasejs/12.5.0/firebase-auth.js";
+import {
+  getDatabase, connectDatabaseEmulator, ref, get, set, update, remove, push, onValue,
+  query, orderByKey, limitToLast,
+} from "https://www.gstatic.com/firebasejs/12.5.0/firebase-database.js";
+
+// ?emulator on localhost points at the local test emulators instead of the real project
+const emulator = location.hostname === "localhost" && location.search.includes("emulator");
+
+const app = initializeApp(
+  emulator
+    ? {
+        apiKey: "test",
+        projectId: "demo-matchup",
+        databaseURL: "http://127.0.0.1:9000?ns=demo-matchup-default-rtdb",
+      }
+    : {
+        apiKey: "AIzaSyBmIZptXLBnV9Bz0yqinvbFJNvbOppkCHI",
+        authDomain: "match-up-467bd.firebaseapp.com",
+        databaseURL: "https://match-up-467bd-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "match-up-467bd",
+      }
+);
+const auth = getAuth(app);
+const db = getDatabase(app);
+if (emulator) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectDatabaseEmulator(db, "127.0.0.1", 9000);
+}
+
+// ---------- small helpers ----------
+const $ = (id) => document.getElementById(id);
+
+// Builds elements. Everything users typed goes in as text, never as HTML.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "onClick") node.addEventListener("click", v);
+    else if (v !== undefined && v !== null && v !== false) node[k] = v;
+  }
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+let toastTimer;
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 4000);
+}
+
+// runs a change, keeping the button disabled and reporting the result
+async function act(button, done, change) {
+  button.disabled = true;
+  try {
+    await change();
+    toast(done);
+  } catch (e) {
+    console.error(e);
+    toast(
+      /permission/i.test(e.message)
+        ? "Not allowed. Check that the latest database rules are published."
+        : `Something went wrong: ${e.message}`
+    );
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const button = (label, cls, onClick) => {
+  const b = el("button", { type: "button", className: cls, textContent: label });
+  b.addEventListener("click", () => onClick(b));
+  return b;
+};
+
+const row = (title, lines, actions = [], extra) =>
+  el("div", { className: "row" },
+    extra,
+    el("div", { className: "info" },
+      el("div", { className: "title" }, ...[].concat(title)),
+      ...lines.filter(Boolean).map((t) => el("p", { className: "meta", textContent: t }))
+    ),
+    el("div", { className: "actions" }, ...actions)
+  );
+
+const fill = (box, rows, emptyText) =>
+  box.replaceChildren(...(rows.length ? rows : [el("p", { className: "empty", textContent: emptyText })]));
+
+const card = (title, hint, ...children) =>
+  el("section", { className: "card" },
+    el("h2", { textContent: title }),
+    hint && el("p", { className: "hint", textContent: hint }),
+    ...children
+  );
+
+const when = (t) => (t ? new Date(t).toLocaleString() : "");
+const entries = (obj) => Object.entries(obj || {});
+
+// sends the same kind of alert the app shows on its Alerts screen
+const notify = (uid, title, body) =>
+  uid &&
+  set(push(ref(db, `notifications/${uid}`)), {
+    type: "system", title, body, createdAt: Date.now(), isRead: false,
+  }).catch((e) => console.warn("notify failed", e));
+
+// ---------- live data ----------
+let me = null;
+let role = null;
+let data = {};
+let unsubscribers = [];
+let currentTab = null;
+let refreshView = () => {};
+
+function watch(key, source) {
+  unsubscribers.push(
+    onValue(
+      source,
+      (snap) => {
+        data[key] = snap.val() || {};
+        refreshView();
+        drawTabs();
+      },
+      (e) => {
+        console.warn(key, e.message);
+        toast(`Can't load ${key}. Check that the latest database rules are published.`);
+      }
+    )
+  );
+}
+
+function startWatching() {
+  const latest = (path) => query(ref(db, path), orderByKey(), limitToLast(50));
+  watch("news", latest("mplUpdates"));
+  watch("meta", ref(db, "metaHeroes/current"));
+  if (role !== "creator") return;
+  watch("orgs", ref(db, "orgDirectory"));
+  watch("ownerRequests", ref(db, "ownerRequests"));
+  watch("profiles", ref(db, "profiles"));
+  watch("banned", ref(db, "bannedUsers"));
+  watch("admins", ref(db, "adminRoles"));
+  watch("contact", ref(db, "appConfig"));
+  watch("posts", latest("activityPosts"));
+  watch("lobbies", ref(db, "matchmaking/posts"));
+  watch("scrims", ref(db, "scrims"));
+  watch("tournaments", ref(db, "tournaments"));
+}
+
+const pendingOrgs = () => entries(data.orgs).filter(([, o]) => o.approved !== true);
+const ownerRequests = () => entries(data.ownerRequests);
+const nameOf = (uid) => data.profiles?.[uid]?.displayName || "Unnamed user";
+
+// ---------- page: approvals ----------
+function approvalsPage(view) {
+  const orgBox = el("div");
+  const ownerBox = el("div");
+  const contact = el("input", { placeholder: "Your in-game name and ID" });
+  const saveContact = button("Save", "", (b) =>
+    act(b, "Saved. Players will see this.", () => set(ref(db, "appConfig/ownerContact"), contact.value.trim()))
+  );
+
+  view.append(
+    card("Organisations waiting",
+      "Approve only if this person really represents the team. Approved teams can create tournaments.",
+      orgBox),
+    card("Owner checks",
+      "Approve only if the code arrived in-game from the exact ML ID shown.",
+      el("div", { className: "form" }, el("label", {}, "Players send their code to", contact), saveContact),
+      ownerBox)
+  );
+
+  const approveOrg = (b, key, org) =>
+    act(b, `${org.name} approved.`, async () => {
+      await update(ref(db, `orgDirectory/${key}`), { approved: true });
+      await notify(org.ownerUid, "Organisation approved", `${org.name} is now approved.`);
+    });
+
+  const removeOrg = (b, key, org) => {
+    if (!confirm(`Remove "${org.name}"? This deletes the organisation.`)) return;
+    act(b, `${org.name} removed.`, async () => {
+      await remove(ref(db, `orgDirectory/${key}`));
+      await notify(org.ownerUid, "Organisation not approved", `${org.name} was removed.`);
+    });
+  };
+
+  const approveOwner = (b, uid, r) =>
+    act(b, "Owner approved.", async () => {
+      const key = `${r.mlId}_${r.serverId}`;
+      const holder = (await get(ref(db, `mlClaims/${key}`))).val();
+      const changes = {
+        [`mlClaims/${key}`]: { uid, level: "owner", at: Date.now() },
+        [`profiles/${uid}/ownerVerified`]: key,
+        [`ownerRequests/${uid}`]: null,
+      };
+      // proof of ownership beats an earlier claim on the same ID
+      const loser = holder?.uid && holder.uid !== uid ? holder.uid : null;
+      if (loser) {
+        for (const f of ["mlVerified", "verifiedMlId", "verifiedServerId", "ownerVerified"]) {
+          changes[`profiles/${loser}/${f}`] = null;
+        }
+      }
+      await update(ref(db), changes);
+      await notify(uid, "Owner verified", `ML ID ${r.mlId} is now confirmed as yours.`);
+      if (loser) await notify(loser, "ML ID badge removed", `Another player proved they own ML ID ${r.mlId}.`);
+    });
+
+  const rejectOwner = (b, uid, r) =>
+    act(b, "Request rejected.", async () => {
+      await remove(ref(db, `ownerRequests/${uid}`));
+      await notify(uid, "Owner check not passed", `The code for ML ID ${r.mlId} was not confirmed.`);
+    });
+
+  return () => {
+    if (document.activeElement !== contact) contact.value = data.contact?.ownerContact || "";
+    fill(orgBox,
+      pendingOrgs().map(([key, org]) =>
+        row(org.name || key,
+          [`${org.tag || "No tag"} · ${org.tier || "No tier"}`, `Registered by ${nameOf(org.ownerUid)} ${when(org.createdAt)}`],
+          [button("Approve", "primary", (b) => approveOrg(b, key, org)),
+           button("Remove", "danger", (b) => removeOrg(b, key, org))])),
+      "No organisations waiting.");
+    fill(ownerBox,
+      ownerRequests().map(([uid, r]) =>
+        row([r.name || nameOf(uid), " ", el("span", { className: "code", textContent: r.code })],
+          [`ML ID ${r.mlId} (${r.serverId}) · asked ${when(r.createdAt)}`],
+          [button("Approve", "primary", (b) => approveOwner(b, uid, r)),
+           button("Reject", "danger", (b) => rejectOwner(b, uid, r))])),
+      "No owner checks waiting.");
+  };
+}
+
+// ---------- page: users ----------
+function usersPage(view) {
+  const search = el("input", { type: "search", placeholder: "Search by name, team or ML ID" });
+  const box = el("div");
+  view.append(card("Users", "Banned users are signed out and can't post or change anything.", search, box));
+
+  const ban = (b, user) => {
+    const reason = prompt(`Ban ${user.name}? Type the reason (the user will see it):`);
+    if (reason === null) return;
+    const text = reason.trim() || "No reason specified";
+    act(b, `${user.name} banned.`, async () => {
+      await set(ref(db, `bannedUsers/${user.uid}`), { bannedAt: Date.now(), reason: text, bannedBy: me.uid });
+      await notify(user.uid, "Account banned", text);
+    });
+  };
+
+  const unban = (b, user) =>
+    act(b, `${user.name} unbanned.`, async () => {
+      await remove(ref(db, `bannedUsers/${user.uid}`));
+      await notify(user.uid, "Account unbanned", "Your account ban has been removed.");
+    });
+
+  function users() {
+    const list = new Map();
+    for (const [uid, p] of entries(data.profiles)) {
+      list.set(uid, { uid, name: p.displayName || "Unnamed user", mlId: p.mlId || "", org: "" });
+    }
+    // organisation accounts may have no player profile
+    for (const [, o] of entries(data.orgs)) {
+      if (!o.ownerUid) continue;
+      const u = list.get(o.ownerUid) || { uid: o.ownerUid, name: o.name, mlId: "", org: "" };
+      u.org = o.name;
+      list.set(o.ownerUid, u);
+    }
+    return [...list.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }
+
+  function draw() {
+    const term = search.value.trim().toLowerCase();
+    const found = users().filter((u) => !term || `${u.name} ${u.mlId} ${u.org}`.toLowerCase().includes(term));
+    fill(box,
+      found.slice(0, 100).map((u) => {
+        const banned = data.banned?.[u.uid];
+        const adminRole = data.admins?.[u.uid]?.role;
+        return row(
+          [u.name,
+           u.org && el("span", { className: "tag", textContent: "ORGANISATION" }),
+           adminRole && el("span", { className: "tag", textContent: adminRole === "creator" ? "ADMIN" : "MPL ADMIN" }),
+           banned && el("span", { className: "tag bad", textContent: "BANNED" })],
+          [u.org ? `Team: ${u.org}` : u.mlId ? `ML ID ${u.mlId}` : "No ML ID yet",
+           banned && `Reason: ${banned.reason}`],
+          // admins can't be banned from here
+          adminRole ? [] : [banned
+            ? button("Unban", "", (b) => unban(b, u))
+            : button("Ban", "danger", (b) => ban(b, u))]);
+      }),
+      term ? "Nobody matches that search." : "No users yet.");
+  }
+
+  search.addEventListener("input", draw);
+  return draw;
+}
+
+// ---------- page: content ----------
+function contentPage(view) {
+  const boxes = { posts: el("div"), lobbies: el("div"), scrims: el("div"), tournaments: el("div") };
+  view.append(
+    card("Activity posts", "Newest first.", boxes.posts),
+    card("Matchmaking lobbies", "", boxes.lobbies),
+    card("Scrims", "", boxes.scrims),
+    card("Tournaments", "", boxes.tournaments)
+  );
+
+  const del = (what, changes) => (b) => {
+    if (!confirm(`Delete this ${what}? This can't be undone.`)) return;
+    act(b, `The ${what} was deleted.`, async () => {
+      for (const path of changes) await remove(ref(db, path));
+    });
+  };
+
+  const list = (key, title, lines, what, paths, picture) =>
+    fill(boxes[key],
+      entries(data[key]).reverse().map(([id, item]) =>
+        row(title(item), lines(item), [button("Delete", "danger", del(what, paths(id)))], picture?.(item))),
+      "Nothing here.");
+
+  return () => {
+    list("posts",
+      (p) => p.authorName || "Unknown",
+      (p) => [p.text || "(picture only)", when(p.createdAt)],
+      "post",
+      // comments first: the rules check the post still exists
+      (id) => [`activityComments/${id}`, `activityPosts/${id}`],
+      (p) => /^(data:image\/|https:\/\/)/.test(p.imageUrl || "") && el("img", { src: p.imageUrl, alt: "Post picture" }));
+    list("lobbies",
+      (l) => l.ownerName || "Unknown",
+      (l) => [l.notes || "(no notes)", `${Object.keys(l.members || {}).length}/5 players`],
+      "lobby", (id) => [`matchmaking/posts/${id}`]);
+    list("scrims",
+      (s) => s.ownerSquadName || "Squad",
+      (s) => [`${s.matchFormat || ""} · ${s.timeText || ""}`, s.status || "open"],
+      "scrim", (id) => [`scrims/${id}`]);
+    list("tournaments",
+      (t) => t.title || "Tournament",
+      (t) => [`${t.tier || ""} · ${Object.keys(t.teams || {}).length} teams`, t.status || ""],
+      "tournament", (id) => [`tournaments/${id}`]);
+  };
+}
+
+// ---------- page: news ----------
+function newsPage(view) {
+  const title = el("input", { required: true, maxLength: 200 });
+  const body = el("textarea", { required: true, rows: 4, maxLength: 2000 });
+  const url = el("input", { type: "url", placeholder: "https://… (optional)" });
+  const publish = el("button", { type: "submit", className: "primary", textContent: "Publish" });
+  const form = el("form", { className: "form" },
+    el("label", {}, "Title", title),
+    el("label", {}, "Text", body),
+    el("label", {}, "Link", url),
+    publish);
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const link = url.value.trim();
+    if (link && !/^https?:\/\//i.test(link)) return toast("The link must start with https://");
+    if (!title.value.trim() || !body.value.trim()) return toast("Fill in the title and the text.");
+    act(publish, "Published.", async () => {
+      await set(push(ref(db, "mplUpdates")), {
+        title: title.value.trim(),
+        body: body.value.trim(),
+        url: link || null,
+        createdAt: Date.now(),
+        source: "Match-Up admin",
+        createdBy: me.uid,
+        createdByRole: role,
+      });
+      form.reset();
+    });
+  });
+
+  const box = el("div");
+  view.append(
+    card("Publish news", "Appears in the app under MLBB News.", form),
+    card("Latest news", "", box)
+  );
+
+  return () =>
+    fill(box,
+      entries(data.news)
+        .sort(([, a], [, b]) => (b.createdAt || 0) - (a.createdAt || 0))
+        .map(([id, n]) =>
+          row(n.title || "Untitled", [n.body, when(n.createdAt)], [
+            button("Delete", "danger", (b) => {
+              if (confirm(`Delete "${n.title}"?`)) act(b, "News deleted.", () => remove(ref(db, `mplUpdates/${id}`)));
+            }),
+          ])),
+      "No news yet.");
+}
+
+// ---------- page: meta heroes ----------
+const ROLES = [["jungler", "Jungle"], ["roamer", "Roam"], ["midlaner", "Mid"], ["explaner", "Exp lane"], ["goldlaner", "Gold lane"]];
+
+function metaPage(view) {
+  const inputs = Object.fromEntries(ROLES.map(([key]) => [key, el("input", { placeholder: "Hero names, separated by commas" })]));
+  const save = el("button", { type: "submit", className: "primary", textContent: "Save" });
+  const form = el("form", { className: "form" }, ...ROLES.map(([key, label]) => el("label", {}, label, inputs[key])), save);
+  view.append(card("Today's meta heroes", "Shown on the app's Home screen.", form));
+
+  let edited = false;
+  form.addEventListener("input", () => (edited = true));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const roles = Object.fromEntries(
+      ROLES.map(([key]) => [key, inputs[key].value.split(",").map((h) => h.trim()).filter(Boolean)]));
+    if (!Object.values(roles).some((list) => list.length)) return toast("Enter at least one hero.");
+    act(save, "Meta heroes saved.", async () => {
+      await set(ref(db, "metaHeroes/current"), { roles, updatedAt: Date.now(), updatedBy: me.uid });
+      edited = false;
+    });
+  });
+
+  return () => {
+    if (edited) return; // don't overwrite what is being typed
+    for (const [key] of ROLES) inputs[key].value = (data.meta?.roles?.[key] || []).join(", ");
+  };
+}
+
+// ---------- tabs ----------
+const TABS = [
+  { id: "approve", label: "To approve", page: approvalsPage, creatorOnly: true, count: () => pendingOrgs().length + ownerRequests().length },
+  { id: "users", label: "Users", page: usersPage, creatorOnly: true },
+  { id: "content", label: "Content", page: contentPage, creatorOnly: true },
+  { id: "news", label: "News", page: newsPage },
+  { id: "meta", label: "Meta heroes", page: metaPage },
+];
+const allowedTabs = () => TABS.filter((t) => role === "creator" || !t.creatorOnly);
+
+function drawTabs() {
+  $("tabs").replaceChildren(
+    ...allowedTabs().map((t) => {
+      const b = el("button", { type: "button", textContent: t.label, onClick: () => openTab(t.id) });
+      if (t.id === currentTab) b.setAttribute("aria-current", "page");
+      const n = t.count?.();
+      if (n) b.append(el("span", { className: "badge", textContent: String(n) }));
+      return b;
+    })
+  );
+}
+
+function openTab(id) {
+  currentTab = id;
+  const view = $("view");
+  view.replaceChildren();
+  refreshView = TABS.find((t) => t.id === id).page(view);
+  refreshView();
+  drawTabs();
+}
+
+// ---------- sign in ----------
+function showLogin(message = "") {
+  unsubscribers.forEach((off) => off());
+  unsubscribers = [];
+  data = {};
+  refreshView = () => {};
+  currentTab = null;
+  $("view").replaceChildren();
+  $("app").hidden = true;
+  $("login").hidden = false;
+  $("loginError").textContent = message;
+}
+
+let refusal = "";
+
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    showLogin(refusal);
+    refusal = "";
+    return;
+  }
+  try {
+    role = (await get(ref(db, `adminRoles/${user.uid}`))).val()?.role || null;
+  } catch (e) {
+    role = null;
+  }
+  if (role !== "creator" && role !== "mplAdmin") {
+    refusal = "This account is not an admin.";
+    await signOut(auth);
+    return;
+  }
+  me = user;
+  $("login").hidden = true;
+  $("app").hidden = false;
+  $("who").textContent = `${user.email} · ${role === "creator" ? "Admin" : "MPL admin"}`;
+  startWatching();
+  openTab(allowedTabs()[0].id);
+});
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginError").textContent = "";
+  const submit = e.submitter;
+  submit.disabled = true;
+  try {
+    // signed out again when the browser tab closes
+    await setPersistence(auth, browserSessionPersistence);
+    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+    $("password").value = "";
+  } catch (err) {
+    $("loginError").textContent =
+      err.code === "auth/network-request-failed"
+        ? "No internet connection."
+        : "Email or password is incorrect.";
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$("logout").addEventListener("click", () => signOut(auth));

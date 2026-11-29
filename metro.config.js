@@ -14,6 +14,7 @@ config.resolver.blockList = [
   ...[].concat(config.resolver.blockList ?? []),
   excludeFolder("server"),
   excludeFolder("tools"),
+  excludeFolder("admin-web"),
 ];
 
 module.exports = config;

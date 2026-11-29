@@ -21,6 +21,7 @@ type AuthorInfo = {
   authorUid: string;
   name: string;
   type: "user" | "org" | "creator" | "mplAdmin" | string;
+  orgKey?: string;
   avatarUrl?: string;
 };
 
@@ -49,6 +50,7 @@ export default function CreatePost() {
       let name = "Player";
       let type: AuthorInfo["type"] = "user";
       let avatarUrl: string | undefined;
+      let orgKey: string | undefined;
 
       try {
         // 1) Check if this uid owns an org
@@ -57,7 +59,8 @@ export default function CreatePost() {
           const all = orgSnap.val() as Record<string, any>;
           for (const k of Object.keys(all)) {
             const org = all[k];
-            if (org?.ownerUid === uid) {
+            if (org?.ownerUid === uid && org.approved === true) {
+              orgKey = k;
               name = org.name || "Organization";
               type = "org";
 
@@ -113,6 +116,7 @@ export default function CreatePost() {
           authorUid: uid,
           name,
           type,
+          orgKey: type === "org" ? orgKey : undefined,
           avatarUrl,
         });
       } catch (err) {
@@ -187,6 +191,7 @@ export default function CreatePost() {
         authorUid: author.authorUid,
         authorName: author.name,
         authorType: author.type,
+        authorOrgKey: author.orgKey ?? null,
         authorAvatarUrl: author.avatarUrl || null,
         text: trimmed || null,
         imageUrl: imageDataUrl || null,

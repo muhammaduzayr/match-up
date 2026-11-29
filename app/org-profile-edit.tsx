@@ -115,6 +115,19 @@ export default function OrgProfileEdit() {
         return;
       }
 
+      // the rules lock these once approved, so say why instead of failing
+      const current = exists.val();
+      if (
+        current.approved === true &&
+        (name.trim() !== current.name || (tag.trim() && tag.trim() !== current.tag))
+      ) {
+        Alert.alert(
+          "Locked after approval",
+          "The team name and tag of an approved organisation can only be changed by the admin."
+        );
+        return;
+      }
+
       // Only write fields that have a value so nothing is blanked by accident
       const patch: Record<string, any> = { name: name.trim(), updatedAt: Date.now() };
       if (tag.trim()) patch.tag = tag.trim();

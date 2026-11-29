@@ -76,7 +76,12 @@ export default function NewTournament() {
       router.replace({ pathname: "/tournaments/[tid]", params: { tid } });
     } catch (e: any) {
       console.log("tournament create error", e);
-      Alert.alert("Error", e?.message || "Failed to create.");
+      Alert.alert(
+        "Error",
+        /permission/i.test(e?.message ?? "")
+          ? "Only an approved organisation can create tournaments."
+          : e?.message || "Failed to create."
+      );
     } finally {
       setSaving(false);
     }

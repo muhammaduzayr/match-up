@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Match-Up Admin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="login" class="center" hidden>
+    <form id="loginForm" class="card login">
+      <h1>MATCH<span>//UP</span> Admin</h1>
+      <p class="hint">Sign in with your admin email and password.</p>
+      <label>Email <input id="email" type="email" autocomplete="username" required></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Sign in</button>
+      <p id="loginError" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header>
+      <strong class="brand">MATCH<span>//UP</span> Admin</strong>
+      <nav id="tabs"></nav>
+      <div class="who">
+        <span id="who"></span>
+        <button id="logout">Sign out</button>
+      </div>
+    </header>
+    <main id="view"></main>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

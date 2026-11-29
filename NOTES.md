@@ -18,6 +18,12 @@ Last updated: 2026-11-29
 - `components/ui` also has the cut-corner shape (`CutBox`), screen gradient and the System/Light/Dark switch.
 - `utils/useCached.ts` shows saved data instantly while fresh data loads. Used on Home and Squads only.
 
+## Admin website
+- Start with `npm run admin`, then open http://localhost:5500. Sign in with an admin account.
+- Creator: approve organisations and owner checks, ban and unban, delete posts, lobbies, scrims and tournaments, news, meta heroes. MPL admin: news and meta heroes only.
+- Needs the latest `database.rules.json` published.
+- It runs on this computer only. It could be put online free with Firebase Hosting.
+
 ## Database rules
 `database.rules.json` was rewritten on 2026-11-28 and tested in the Firebase emulator (94 checks, all passed, including the ML ID ownership paths added 2026-11-29). **It is not live until it is pasted into the Firebase console and published.**
 
@@ -89,7 +95,15 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
   - Owner check: the player gets a code on Edit Profile and sends it from inside MLBB to the admin, who approves it on the Admin screen (creator only). Approval removes the ID from anyone else.
   - Tournaments can require an Owner verified captain.
 
+- 2026-11-29: tested player, organisation, creator and MPL admin on the local emulators (69 checks, no gaps) and fixed what the first run found:
+  - New organisations are pending until the creator approves them on the Admin screen. Only approved ones can create tournaments or post as an organisation. Their name and tag are then locked.
+  - Scrims need a squad you lead, under its real name.
+  - A player who uses the organisation login is signed out again.
+
+- 2026-11-29: deleted unused files: old colour setup (`constants/`, `hooks/useColorScheme*`), unused fonts and template images in `assets/`, `server/rank-icons/` and `server/debug/`. The debug screenshot crops are still in older git commits.
+
 ## Still to improve
+- Email verification is sent but not required.
 - Teammate ratings and a report button (not built).
 - Owner checks are manual, so they need moderators as the app grows.
 - Other long lists (matchmaking, tournaments, scrims, news, alerts) still draw everything at once and re-download on each visit.
@@ -97,6 +111,7 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 - Post images and photos are still stored inside the database.
 
 ## To do by hand
+- [ ] Publish the newest `database.rules.json`, then approve your existing organisations on the Admin screen (they all show as pending until you do).
 - [ ] Publish the newest `database.rules.json` (it changed again on 2026-11-29).
 - [ ] On the Admin screen, save your in-game name and ID under "Owner checks" so players know where to send codes.
 - [ ] Try the screenshot check with real screenshots from several phones.

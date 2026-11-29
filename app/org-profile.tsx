@@ -25,6 +25,7 @@ type Org = {
   logoUrl?: string;
   logoBase64?: string;
   roster?: Record<string, { ign?: string; role?: string }>;
+  approved?: boolean;
   stats?: {
     mplWins?: number;
     mscWins?: number;
@@ -257,6 +258,9 @@ export default function OrgProfile() {
           <Text style={styles.subtitle}>
             {org.tag ? `${org.tag} Team` : "MLBB organization"}
           </Text>
+          {org.approved !== true && (
+            <Text style={{ color: C.warn, fontSize: 12, marginTop: 2 }}>Pending approval</Text>
+          )}
 
           <View style={styles.verifyPill}>
             <Text style={styles.verifyTxt}>

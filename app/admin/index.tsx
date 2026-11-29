@@ -17,6 +17,7 @@ import { createNotificationForUser } from "../../utils/notifications";
 import { Theme, useStyles, useTheme } from "../../theme";
 import { Text, TextInput } from "../../components/ui/Text";
 import { OwnerRequests } from "../../components/OwnerRequests";
+import { OrgApprovals } from "../../components/OrgApprovals";
 
 type AdminRole = "creator" | "mplAdmin" | null;
 
@@ -524,6 +525,7 @@ export default function AdminScreen() {
             </View>
           </>
         )}
+        {canBan && <OrgApprovals />}
         {canBan && <OwnerRequests />}
       </ScrollView>
     </View>

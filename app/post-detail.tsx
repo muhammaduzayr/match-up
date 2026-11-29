@@ -258,6 +258,7 @@ export default function PostDetail() {
       let name = "Player";
       let avatarUrl: string | undefined;
       let authorType: string = "user";
+      let authorOrgKey: string | null = null;
 
       try {
         // 1) Check if commenter owns an org
@@ -266,7 +267,8 @@ export default function PostDetail() {
           const all = orgSnap.val() as Record<string, any>;
           for (const k of Object.keys(all)) {
             const org = all[k];
-            if (org?.ownerUid === uid) {
+            if (org?.ownerUid === uid && org.approved === true) {
+              authorOrgKey = k;
               name = org.name || "Organization";
               authorType = "org";
 
@@ -323,6 +325,7 @@ export default function PostDetail() {
         authorUid: uid,
         authorName: name,
         authorType,
+        authorOrgKey: authorType === "org" ? authorOrgKey : null,
         authorAvatarUrl: avatarUrl || null,
         text: trimmed,
         createdAt: Date.now(),

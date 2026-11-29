@@ -90,7 +90,7 @@ export default function OrgRegister() {
         return;
       }
 
-      Alert.alert("Success", "Organization registered.", [
+      Alert.alert("Success", "Organization registered. It shows as pending until an admin approves it.", [
         {
           text: "OK",
           onPress: () =>

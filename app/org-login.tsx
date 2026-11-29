@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "firebase/auth";
 import { auth, rtdb } from "../firebaseConfig";
 import { ref, get } from "firebase/database";
 import { Theme, useStyles, useTheme } from "../theme";
@@ -24,6 +24,25 @@ export default function OrgLogin() {
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      Alert.alert("Email needed", "Enter your email first, then tap Forgot password.");
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      Alert.alert("Check your email", "If that email has an account, a reset link is on its way.");
+    } catch (e: any) {
+      console.log("org password reset error", e);
+      Alert.alert(
+        "Error",
+        e?.code === "auth/invalid-email"
+          ? "Please enter a valid email."
+          : "Could not send the reset email. Try again."
+      );
+    }
+  };
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
@@ -52,9 +71,11 @@ export default function OrgLogin() {
       }
 
       if (!myKey) {
+        // don't leave a player signed in from the organisation screen
+        await signOut(auth);
         Alert.alert(
           "No organization found",
-          "This account doesn’t own an organization yet."
+          "This account doesn’t own an organization. Players use the normal Login screen."
         );
         // Optional: route to org-register
         // router.replace("/org-register");
@@ -121,6 +142,13 @@ export default function OrgLogin() {
               <Ionicons name={showPwd ? "eye-off-outline" : "eye-outline"} size={18} color={C.dim} />
             </TouchableOpacity>
           </View>
+
+          <TouchableOpacity
+            onPress={handleForgotPassword}
+            style={{ alignSelf: "flex-end", marginTop: 8 }}
+          >
+            <Text style={{ color: C.accent, fontSize: 12 }}>Forgot password?</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[s.btn, loading && { opacity: 0.6 }]}

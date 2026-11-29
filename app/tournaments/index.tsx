@@ -53,7 +53,8 @@ export default function TournamentsList() {
       if (snap.exists()) {
         const all = snap.val() as Record<string, any>;
         for (const k of Object.keys(all)) {
-          if (all[k]?.ownerUid === uid) {
+          // only approved organisations can create tournaments
+          if (all[k]?.ownerUid === uid && all[k].approved === true) {
             setOrgKey(k);
             return;
           }

@@ -56,6 +56,7 @@ type OrgSummary = {
   logoUrl: string;
   tag: string;
   tier: string;
+  approved: boolean;
 };
 
 type ActivityPost = {
@@ -92,6 +93,7 @@ async function findMyOrg(uid: string): Promise<OrgSummary | null> {
           (str(org.logoBase64) ? `data:image/jpeg;base64,${str(org.logoBase64)}` : ""),
         tag: str(org.tag),
         tier: str(org.tier),
+        approved: org.approved === true,
       };
     }
   }
@@ -349,7 +351,11 @@ export default function Home() {
     : player?.mlId && player.mlId !== "—"
     ? `ML ID ${player.mlId}${peak ? ` · Peak: ${peak}` : ""}`
     : "Tap to update your profile";
-  const mainTag = org ? org.tag || "ORGANIZATION" : rank || "UNRANKED";
+  const mainTag = org
+    ? org.approved
+      ? org.tag || "ORGANIZATION"
+      : "PENDING APPROVAL"
+    : rank || "UNRANKED";
   const secondTag = org ? org.tier : player?.mainRole;
 
   const header = (

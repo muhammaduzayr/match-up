@@ -21,9 +21,7 @@ export default function LoginPage() {
   const router = useRouter();
   const segments = useSegments();
 
-  const [activeTab, setActiveTab] = useState<"email" | "phone">("email");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -59,7 +57,6 @@ export default function LoginPage() {
   };
 
   const handleLogin = async () => {
-    if (activeTab !== "email") return;
     setErr("");
     setInfo("");
     if (!email.trim() || !password.trim()) {
@@ -105,124 +102,67 @@ export default function LoginPage() {
 
           {/* card */}
           <View style={s.card}>
-            {/* tabs */}
-            <View style={s.tabRow}>
-              <TouchableOpacity
-                style={[s.tabBtn, activeTab === "email" && s.tabBtnActive]}
-                onPress={() => setActiveTab("email")}
-              >
-                <Text
-                  style={[s.tabTxt, activeTab === "email" && s.tabTxtActive]}
-                >
-                  Email
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[s.tabBtn, activeTab === "phone" && s.tabBtnDisabled]}
-                onPress={() => setActiveTab("phone")}
-              >
-                <Text
-                  style={[
-                    s.tabTxt,
-                    activeTab === "phone" && s.tabTxtDisabledTxt,
-                  ]}
-                >
-                  Phone (soon)
-                </Text>
+            {/* email */}
+            <Text style={s.label}>Email</Text>
+            <View style={s.inputRow}>
+              <Ionicons
+                name="mail-outline"
+                size={18}
+                color={C.dim}
+                style={{ marginRight: 6 }}
+              />
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                placeholderTextColor={C.dim}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                style={s.input}
+              />
+            </View>
+
+            {/* password */}
+            <Text style={[s.label, { marginTop: 14 }]}>Password</Text>
+            <View style={s.inputRow}>
+              <Ionicons
+                name="lock-closed-outline"
+                size={18}
+                color={C.dim}
+                style={{ marginRight: 6 }}
+              />
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="••••••••"
+                placeholderTextColor={C.dim}
+                secureTextEntry={!showPwd}
+                style={s.input}
+              />
+              <TouchableOpacity onPress={() => setShowPwd((x) => !x)}>
+                <Ionicons
+                  name={showPwd ? "eye-off-outline" : "eye-outline"}
+                  size={18}
+                  color={C.dim}
+                />
               </TouchableOpacity>
             </View>
 
-            {activeTab === "email" ? (
-              <>
-                {/* email */}
-                <Text style={s.label}>Email</Text>
-                <View style={s.inputRow}>
-                  <Ionicons
-                    name="mail-outline"
-                    size={18}
-                    color={C.dim}
-                    style={{ marginRight: 6 }}
-                  />
-                  <TextInput
-                    value={email}
-                    onChangeText={setEmail}
-                    placeholder="you@example.com"
-                    placeholderTextColor={C.dim}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    style={s.input}
-                  />
-                </View>
-
-                {/* password */}
-                <Text style={[s.label, { marginTop: 14 }]}>Password</Text>
-                <View style={s.inputRow}>
-                  <Ionicons
-                    name="lock-closed-outline"
-                    size={18}
-                    color={C.dim}
-                    style={{ marginRight: 6 }}
-                  />
-                  <TextInput
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="••••••••"
-                    placeholderTextColor={C.dim}
-                    secureTextEntry={!showPwd}
-                    style={s.input}
-                  />
-                  <TouchableOpacity onPress={() => setShowPwd((x) => !x)}>
-                    <Ionicons
-                      name={showPwd ? "eye-off-outline" : "eye-outline"}
-                      size={18}
-                      color={C.dim}
-                    />
-                  </TouchableOpacity>
-                </View>
-
-                <TouchableOpacity
-                  onPress={handleForgotPassword}
-                  style={{ alignSelf: "flex-end", marginTop: 8 }}
-                >
-                  <Text style={{ color: C.accent, fontSize: 12 }}>
-                    Forgot password?
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <Text style={s.label}>Phone number</Text>
-                <View style={s.inputRow}>
-                  <Ionicons
-                    name="call-outline"
-                    size={18}
-                    color={C.dim}
-                    style={{ marginRight: 6 }}
-                  />
-                  <TextInput
-                    value={phone}
-                    onChangeText={setPhone}
-                    placeholder="+60 12 345 6789"
-                    placeholderTextColor={C.dim}
-                    keyboardType="phone-pad"
-                    style={s.input}
-                  />
-                </View>
-                <Text style={s.helper}>
-                  Phone login will be available soon.
-                </Text>
-              </>
-            )}
+            <TouchableOpacity
+              onPress={handleForgotPassword}
+              style={{ alignSelf: "flex-end", marginTop: 8 }}
+            >
+              <Text style={{ color: C.accent, fontSize: 12 }}>
+                Forgot password?
+              </Text>
+            </TouchableOpacity>
 
             {!!err && <Text style={s.errorTxt}>{err}</Text>}
             {!!info && <Text style={s.infoTxt}>{info}</Text>}
 
             <TouchableOpacity
-              style={[
-                s.button,
-                (loading || activeTab !== "email") && { opacity: 0.5 },
-              ]}
-              disabled={loading || activeTab !== "email"}
+              style={[s.button, loading && { opacity: 0.5 }]}
+              disabled={loading}
               onPress={handleLogin}
             >
               <Ionicons name="log-in-outline" size={18} color={C.onAccent} />
@@ -231,21 +171,9 @@ export default function LoginPage() {
               </Text>
             </TouchableOpacity>
 
-            {/* divider */}
-            <View style={s.orRow}>
-              <View style={s.line} />
-              <Text style={s.orTxt}>OR LOGIN WITH</Text>
-              <View style={s.line} />
-            </View>
-
-            <TouchableOpacity style={s.googleBtn}>
-              <Ionicons name="logo-google" size={18} color={C.danger} />
-              <Text style={s.googleTxt}>Google</Text>
-            </TouchableOpacity>
-
-            {/* new: login as organization */}
+            {/* login as organization */}
             <TouchableOpacity
-              style={[s.secondaryBtn, { marginTop: 10 }]}
+              style={[s.secondaryBtn, { marginTop: 14 }]}
               onPress={() => router.push("/org-login")}
             >
               <Text style={s.secondaryTxt}>Login as Organization</Text>
@@ -313,36 +241,6 @@ const makeS = (C: Theme) =>
     shadowRadius: 10,
     elevation: 1,
   },
-  tabRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 16,
-  },
-  tabBtn: {
-    flex: 1,
-    backgroundColor: C.accentSoft,
-    height: 38,
-    borderRadius: 3,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tabBtnActive: {
-    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
-  },
-  tabBtnDisabled: {
-    backgroundColor: C.accentSoft, experimental_backgroundImage: undefined,
-  },
-  tabTxt: {
-    fontSize: 13,
-    color: C.dim,
-    fontFamily: "Barlow_500Medium",
-  },
-  tabTxtActive: {
-    color: C.onAccent,
-  },
-  tabTxtDisabledTxt: {
-    color: C.dim,
-  },
   label: {
     fontSize: 12,
     color: C.dim,
@@ -362,11 +260,6 @@ const makeS = (C: Theme) =>
     flex: 1,
     fontSize: 15,
     color: C.text,
-  },
-  helper: {
-    fontSize: 11,
-    color: C.dim,
-    marginTop: 4,
   },
   errorTxt: {
     marginTop: 12,
@@ -394,39 +287,6 @@ const makeS = (C: Theme) =>
     color: C.onAccent,
     fontFamily: "BarlowCondensed_700Bold",
     fontSize: 18,
-  },
-  orRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 18,
-  },
-  line: {
-    flex: 1,
-    height: 1,
-    backgroundColor: C.cardAlt,
-  },
-  orTxt: {
-    fontSize: 10,
-    color: C.dim,
-    fontFamily: "Barlow_600SemiBold",
-  },
-  googleBtn: {
-    marginTop: 14,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 3,
-    height: 46,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: C.card,
-  },
-  googleTxt: {
-    fontSize: 14,
-    color: C.text,
-    fontFamily: "Barlow_500Medium",
   },
   secondaryBtn: {
     backgroundColor: C.accentSoft, experimental_backgroundImage: undefined,

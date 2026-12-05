@@ -419,6 +419,9 @@ export default function ProfileEdit() {
 
       <View style={s.card}>
         <Text style={s.label}>ML profile screenshot (full screen, unedited)</Text>
+        <Text style={{ color: C.dim, fontSize: 12, marginBottom: 6 }}>
+          The admin can see your latest screenshot to confirm the check.
+        </Text>
         <TouchableOpacity onPress={pickMlScreenshot} style={s.uploadBox}>
           {mlScreenshotUri ? (
             <Image source={{ uri: mlScreenshotUri }} style={s.uploadImg} />
@@ -432,7 +435,9 @@ export default function ProfileEdit() {
           )}
         </TouchableOpacity>
         {verifying ? (
-          <Text style={{ color: C.warn, marginTop: 6 }}>Verifying ML profile...</Text>
+          <Text style={{ color: C.warn, marginTop: 6 }}>
+            Verifying ML profile… The first check can take up to 2 minutes.
+          </Text>
         ) : badge ? (
           <Text style={{ color: C.success, marginTop: 6 }}>
             {badge === "owner" ? "Owner verified" : "Screenshot checked"}

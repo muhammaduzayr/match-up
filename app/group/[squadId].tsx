@@ -14,6 +14,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { ref, get, set, update } from "firebase/database";
 import { rtdb } from "../../firebaseConfig";
 import { notifySquadJoinAccepted } from "../../utils/notifications";
+import { useNames } from "../../utils/useNames";
 import { Theme, useStyles, useTheme } from "../../theme";
 import { Text } from "../../components/ui/Text"; // 👈 NEW
 
@@ -55,6 +56,7 @@ export default function SquadDetailScreen() {
   const [roster, setRoster] = useState<RosterMember[]>([]); // enriched roster
 
   const isLeader = !!user && !!squad && squad.leaderUid === user.uid;
+  const nameOf = useNames(requests.map((r) => r.uid));
 
   const loadRosterProfiles = useCallback(
     async (members: Record<string, SquadMemberMeta> | undefined) => {
@@ -377,7 +379,7 @@ export default function SquadDetailScreen() {
           <View key={req.uid} style={styles.requestCard}>
             <View style={{ flex: 1 }}>
               <Text style={styles.requestTitle}>
-                {req.uid.slice(0, 8)}...
+                {nameOf(req.uid)}
               </Text>
               {req.message ? (
                 <Text style={styles.requestMessage}>

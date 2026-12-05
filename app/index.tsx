@@ -63,11 +63,8 @@ export default function IndexScreen() {
 
       {/* Footer */}
       <View style={s.footer}>
-        <TouchableOpacity>
-          <Text style={s.footerLink}>FAQs</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={{ marginTop: 6 }}>
-          <Text style={s.footerLink}>Support & Help</Text>
+        <TouchableOpacity onPress={() => router.push("/help")}>
+          <Text style={s.footerLink}>Help & FAQs</Text>
         </TouchableOpacity>
         <Text style={s.version}>Version 1.1.1</Text>
       </View>

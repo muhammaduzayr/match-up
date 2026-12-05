@@ -443,13 +443,39 @@ app.post("/verifyMlId", requireUser, async (req, res) => {
     }
 
     const image = Buffer.from(stripBase64Prefix(imageBase64), "base64");
-    const { matched, detectedId, detectedServer } = await findMlId(image, mlId, serverId);
+    const { matched, detectedId, detectedServer, idCrop } = await findMlId(image, mlId, serverId);
     const reply = { success: true, detectedMlId: detectedId, detectedServerId: detectedServer };
 
     const db = admin.database();
+
+    // Keep the latest screenshot per player so the admin can review the check.
+    // Shrunk to keep the free database small; failures here never block the check.
+    const saveForAdmin = async (result) => {
+      try {
+        const preview = await sharp(image)
+          .rotate()
+          .flatten({ background: "#000000" })
+          .resize({ width: 1280, withoutEnlargement: true })
+          .jpeg({ quality: 60 })
+          .toBuffer();
+        await db.ref(`mlScreenshots/${uid}`).set({
+          image: `data:image/jpeg;base64,${preview.toString("base64")}`,
+          idCrop: idCrop ? `data:image/jpeg;base64,${idCrop.toString("base64")}` : null,
+          mlId,
+          serverId,
+          detectedId: detectedId ?? null,
+          detectedServer: detectedServer ?? null,
+          result,
+          at: Date.now(),
+        });
+      } catch (e) {
+        log(`could not save screenshot for review: ${e.message}`);
+      }
+    };
     const profile = db.ref(`profiles/${uid}`);
     if (!matched) {
       await profile.update({ mlVerified: false, verifiedMlId: null, verifiedServerId: null });
+      await saveForAdmin("no-match");
       return res.json({ ...reply, verified: false, reason: "no-match" });
     }
 
@@ -460,6 +486,7 @@ app.post("/verifyMlId", requireUser, async (req, res) => {
       return cur || { uid, level: "screenshot", at: Date.now() };
     });
     if (!claim.committed || claim.snapshot.val()?.uid !== uid) {
+      await saveForAdmin("claimed");
       return res.json({ ...reply, verified: false, reason: "claimed" });
     }
 
@@ -478,6 +505,7 @@ app.post("/verifyMlId", requireUser, async (req, res) => {
       verifiedServerId: serverId,
     });
 
+    await saveForAdmin("checked");
     return res.json({ ...reply, verified: true });
   } catch (err) {
     console.error("verifyMlId error:", err);

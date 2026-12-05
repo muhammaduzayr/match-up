@@ -4,13 +4,7 @@
       "posts": {
         ".read": "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
         "$postId": {
-          ".write":
-            "auth != null &&
-             !root.child('bannedUsers').child(auth.uid).exists() &&
-             ((!data.exists() && newData.child('ownerUid').val() === auth.uid) ||
-              (data.exists() &&
-               (data.child('ownerUid').val() === auth.uid ||
-                root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
+          ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || (data.exists() && (data.child('ownerUid').val() === auth.uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
 
           "ownerUid": {
             ".validate": "!data.exists() || newData.val() === data.val()"
@@ -20,11 +14,7 @@
 
           "members": {
             "$uid": {
-              ".write":
-                "auth != null &&
-                 !root.child('bannedUsers').child(auth.uid).exists() &&
-                 ($uid === auth.uid ||
-                  root.child('matchmaking').child('posts').child($postId).child('ownerUid').val() === auth.uid)"
+              ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ($uid === auth.uid || root.child('matchmaking').child('posts').child($postId).child('ownerUid').val() === auth.uid)"
             }
           }
         }
@@ -51,9 +41,7 @@
         },
         "ownerVerified": {
           ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
-          ".validate":
-            "newData.val() === data.val() ||
-             root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
+          ".validate": "newData.val() === data.val() || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
         },
         "detectedMlId": {
           ".validate": "newData.val() === data.val()"
@@ -71,16 +59,31 @@
       }
     },
 
+    "mlScreenshots": {
+      ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
+      ".indexOn": ["at"],
+      "$uid": {
+        ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator' && !newData.exists()"
+      }
+    },
+
     "ownerRequests": {
       ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           (auth.uid === $uid ||
-            root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')",
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && (auth.uid === $uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')",
         ".validate": "newData.hasChildren(['mlId', 'serverId', 'code'])"
+      }
+    },
+
+    "feedback": {
+      ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
+      "$id": {
+        ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator' || (auth != null && !data.exists() && newData.child('uid').val() === auth.uid && !root.child('bannedUsers').child(auth.uid).exists())",
+        ".validate": "newData.hasChildren(['uid', 'type', 'text', 'createdAt'])",
+        "type": { ".validate": "newData.val() === 'bug' || newData.val() === 'confusing' || newData.val() === 'idea' || newData.val() === 'other'" },
+        "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 2000" },
+        "status": { ".validate": "newData.val() === 'new' || newData.val() === 'done'" }
       }
     },
 
@@ -91,27 +94,15 @@
 
     "users": {
       "$uid": {
-        ".read":
-          "auth != null &&
-           auth.uid === $uid &&
-           !root.child('bannedUsers').child(auth.uid).exists()",
-        ".write":
-          "auth != null &&
-           auth.uid === $uid &&
-           !root.child('bannedUsers').child(auth.uid).exists()"
+        ".read": "auth != null && auth.uid === $uid && !root.child('bannedUsers').child(auth.uid).exists()",
+        ".write": "auth != null && auth.uid === $uid && !root.child('bannedUsers').child(auth.uid).exists()"
       }
     },
 
     "orgDirectory": {
       ".read": true,
       "$orgKey": {
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           ((!data.exists() && newData.child('ownerUid').val() === auth.uid) ||
-            (data.exists() &&
-             (data.child('ownerUid').val() === auth.uid ||
-              root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || (data.exists() && (data.child('ownerUid').val() === auth.uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
 
         "ownerUid": {
           ".validate": "!data.exists() || newData.val() === data.val()"
@@ -120,9 +111,7 @@
           ".validate": "newData.val() === data.val() || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
         },
         "name": {
-          ".validate":
-            "newData.isString() && newData.val().length > 0 && newData.val().length <= 60 &&
-             (newData.val() === data.val() || root.child('orgDirectory').child($orgKey).child('approved').val() !== true || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')"
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60 && (newData.val() === data.val() || root.child('orgDirectory').child($orgKey).child('approved').val() !== true || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')"
         },
         "tag": {
           ".validate": "newData.val() === data.val() || root.child('orgDirectory').child($orgKey).child('approved').val() !== true || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
@@ -134,40 +123,24 @@
     "squads": {
       ".read": true,
       "$squadId": {
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           !root.child('bannedSquads').child($squadId).exists() &&
-           ((!data.exists() && newData.child('leaderUid').val() === auth.uid) ||
-            (data.exists() && data.child('leaderUid').val() === auth.uid))",
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && !root.child('bannedSquads').child($squadId).exists() && ((!data.exists() && newData.child('leaderUid').val() === auth.uid) || (data.exists() && data.child('leaderUid').val() === auth.uid))",
 
         "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
 
         "requests": {
           "$uid": {
-            ".write":
-              "auth != null &&
-               !root.child('bannedUsers').child(auth.uid).exists() &&
-               ($uid === auth.uid ||
-                root.child('squads').child($squadId).child('leaderUid').val() === auth.uid)"
+            ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ($uid === auth.uid || root.child('squads').child($squadId).child('leaderUid').val() === auth.uid)"
           }
         },
 
         "members": {
           "$uid": {
-            ".write":
-              "auth != null &&
-               !root.child('bannedUsers').child(auth.uid).exists() &&
-               (root.child('squads').child($squadId).child('leaderUid').val() === auth.uid ||
-                ($uid === auth.uid && !newData.exists()))"
+            ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && (root.child('squads').child($squadId).child('leaderUid').val() === auth.uid || ($uid === auth.uid && !newData.exists()))"
           }
         },
 
         "counts": {
-          ".write":
-            "auth != null &&
-             !root.child('bannedUsers').child(auth.uid).exists() &&
-             root.child('squads').child($squadId).child('leaderUid').val() === auth.uid"
+          ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && root.child('squads').child($squadId).child('leaderUid').val() === auth.uid"
         }
       }
     },
@@ -176,11 +149,7 @@
       ".read": true,
       "$tier": {
         "$squadId": {
-          ".write":
-            "auth != null &&
-             !root.child('bannedUsers').child(auth.uid).exists() &&
-             !root.child('bannedSquads').child($squadId).exists() &&
-             root.child('squads').child($squadId).child('leaderUid').val() === auth.uid"
+          ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && !root.child('bannedSquads').child($squadId).exists() && root.child('squads').child($squadId).child('leaderUid').val() === auth.uid"
         }
       }
     },
@@ -189,11 +158,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid && !root.child('bannedUsers').child(auth.uid).exists()",
         "$sid": {
-          ".write":
-            "auth != null &&
-             !root.child('bannedUsers').child(auth.uid).exists() &&
-             ($uid === auth.uid ||
-              root.child('squads').child($sid).child('leaderUid').val() === auth.uid)"
+          ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ($uid === auth.uid || root.child('squads').child($sid).child('leaderUid').val() === auth.uid)"
         }
       }
     },
@@ -201,15 +166,7 @@
     "scrims": {
       ".read": "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
       "$scrimId": {
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           ((!data.exists() && newData.child('ownerLeaderUid').val() === auth.uid &&
-             newData.child('ownerSquadId').isString() &&
-             root.child('squads').child(newData.child('ownerSquadId').val()).child('leaderUid').val() === auth.uid) ||
-            (data.exists() && data.child('ownerLeaderUid').val() === auth.uid) ||
-            (data.exists() && !newData.exists() &&
-             root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'))",
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ((!data.exists() && newData.child('ownerLeaderUid').val() === auth.uid && newData.child('ownerSquadId').isString() && root.child('squads').child(newData.child('ownerSquadId').val()).child('leaderUid').val() === auth.uid) || (data.exists() && data.child('ownerLeaderUid').val() === auth.uid) || (data.exists() && !newData.exists() && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'))",
 
         "ownerLeaderUid": {
           ".validate": "!data.exists() || newData.val() === data.val()"
@@ -218,39 +175,22 @@
           ".validate": "!data.exists() || newData.val() === data.val()"
         },
         "ownerSquadName": {
-          ".validate":
-            "newData.val() === data.val() ||
-             newData.val() === root.child('squads').child(newData.parent().child('ownerSquadId').val() + '').child('name').val()"
+          ".validate": "newData.val() === data.val() || newData.val() === root.child('squads').child(newData.parent().child('ownerSquadId').val() + '').child('name').val()"
         },
         "notes": { ".validate": "newData.isString() && newData.val().length <= 1000" },
 
         "requests": {
           "$squadId": {
-            ".write":
-              "auth != null &&
-               !root.child('bannedUsers').child(auth.uid).exists() &&
-               !root.child('bannedSquads').child($squadId).exists() &&
-               (root.child('squads').child($squadId).child('leaderUid').val() === auth.uid ||
-                root.child('scrims').child($scrimId).child('ownerLeaderUid').val() === auth.uid)"
+            ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && !root.child('bannedSquads').child($squadId).exists() && (root.child('squads').child($squadId).child('leaderUid').val() === auth.uid || root.child('scrims').child($scrimId).child('ownerLeaderUid').val() === auth.uid)"
           }
         }
       }
     },
 
     "tournaments": {
-      ".read":
-        "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
+      ".read": "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
       "$tid": {
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           ((!data.exists() && newData.child('ownerUid').val() === auth.uid &&
-             newData.child('orgKey').isString() &&
-             root.child('orgDirectory').child(newData.child('orgKey').val()).child('ownerUid').val() === auth.uid &&
-             root.child('orgDirectory').child(newData.child('orgKey').val()).child('approved').val() === true) ||
-            (data.exists() && data.child('ownerUid').val() === auth.uid) ||
-            (data.exists() && !newData.exists() &&
-             root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'))",
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ((!data.exists() && newData.child('ownerUid').val() === auth.uid && newData.child('orgKey').isString() && root.child('orgDirectory').child(newData.child('orgKey').val()).child('ownerUid').val() === auth.uid && root.child('orgDirectory').child(newData.child('orgKey').val()).child('approved').val() === true) || (data.exists() && data.child('ownerUid').val() === auth.uid) || (data.exists() && !newData.exists() && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'))",
 
         "ownerUid": {
           ".validate": "!data.exists() || newData.val() === data.val()"
@@ -262,30 +202,13 @@
 
         "teams": {
           "$teamId": {
-            ".write":
-              "auth != null &&
-               !root.child('bannedUsers').child(auth.uid).exists() &&
-               newData.exists() &&
-               newData.child('leaderUid').val() === auth.uid &&
-               (!data.exists() || data.child('leaderUid').val() === auth.uid) &&
-               (newData.child('withdrawn').val() === true ||
-                root.child('tournaments').child($tid).child('requireOwnerVerified').val() !== true ||
-                root.child('profiles').child(auth.uid).child('ownerVerified').exists()) &&
-               (newData.child('withdrawn').val() === true ||
-                (root.child('tournaments').child($tid).child('status').val() === 'published' &&
-                 (!root.child('tournaments').child($tid).child('regCloseAt').exists() ||
-                  root.child('tournaments').child($tid).child('regCloseAt').val() == 0 ||
-                  now <= root.child('tournaments').child($tid).child('regCloseAt').val())))",
+            ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && newData.exists() && newData.child('leaderUid').val() === auth.uid && (!data.exists() || data.child('leaderUid').val() === auth.uid) && (newData.child('withdrawn').val() === true || root.child('tournaments').child($tid).child('requireOwnerVerified').val() !== true || root.child('profiles').child(auth.uid).child('ownerVerified').exists()) && (newData.child('withdrawn').val() === true || (root.child('tournaments').child($tid).child('status').val() === 'published' && (!root.child('tournaments').child($tid).child('regCloseAt').exists() || root.child('tournaments').child($tid).child('regCloseAt').val() == 0 || now <= root.child('tournaments').child($tid).child('regCloseAt').val())))",
 
             "status": {
-              ".validate":
-                "newData.val() === 'pending' ||
-                 root.child('tournaments').child($tid).child('ownerUid').val() === auth.uid"
+              ".validate": "newData.val() === 'pending' || root.child('tournaments').child($tid).child('ownerUid').val() === auth.uid"
             },
             "removed": {
-              ".validate":
-                "newData.val() === data.val() ||
-                 root.child('tournaments').child($tid).child('ownerUid').val() === auth.uid"
+              ".validate": "newData.val() === data.val() || root.child('tournaments').child($tid).child('ownerUid').val() === auth.uid"
             },
             "teamName": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" }
           }
@@ -297,64 +220,41 @@
       ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write":
-          "auth != null &&
-           root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
+        ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
       }
     },
 
     "bannedUsers": {
       ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
       "$uid": {
-        ".read":
-          "auth != null &&
-           (auth.uid === $uid ||
-            root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')",
-        ".write":
-          "auth != null &&
-           root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
+        ".read": "auth != null && (auth.uid === $uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')",
+        ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
       }
     },
 
     "bannedSquads": {
       "$squadId": {
-        ".read":
-          "auth != null &&
-           root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
-        ".write":
-          "auth != null &&
-           root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
+        ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
+        ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
       }
     },
 
     "mplUpdates": {
       ".read": true,
-      ".write":
-        "auth != null &&
-         (root.child('adminRoles').child(auth.uid).child('role').val() === 'creator' ||
-          root.child('adminRoles').child(auth.uid).child('role').val() === 'mplAdmin')"
+      ".write": "auth != null && (root.child('adminRoles').child(auth.uid).child('role').val() === 'creator' || root.child('adminRoles').child(auth.uid).child('role').val() === 'mplAdmin')"
     },
 
     "metaHeroes": {
       ".read": true,
-      ".write":
-        "auth != null &&
-         (root.child('adminRoles').child(auth.uid).child('role').val() === 'creator' ||
-          root.child('adminRoles').child(auth.uid).child('role').val() === 'mplAdmin')"
+      ".write": "auth != null && (root.child('adminRoles').child(auth.uid).child('role').val() === 'creator' || root.child('adminRoles').child(auth.uid).child('role').val() === 'mplAdmin')"
     },
 
     "notifications": {
       "$uid": {
-        ".read":
-          "auth != null &&
-           auth.uid === $uid &&
-           !root.child('bannedUsers').child(auth.uid).exists()",
+        ".read": "auth != null && auth.uid === $uid && !root.child('bannedUsers').child(auth.uid).exists()",
 
         "$nid": {
-          ".write":
-            "auth != null &&
-             !root.child('bannedUsers').child(auth.uid).exists() &&
-             (auth.uid === $uid || (!data.exists() && newData.exists()))",
+          ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && (auth.uid === $uid || (!data.exists() && newData.exists()))",
           ".validate": "newData.hasChildren(['type', 'title', 'createdAt'])",
           "title": { ".validate": "newData.isString() && newData.val().length <= 200" },
           "body": { ".validate": "newData.isString() && newData.val().length <= 1000" }
@@ -365,44 +265,23 @@
     "squadPosts": {
       ".read": "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
       "$postId": {
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           ((!data.exists() && newData.child('authorUid').val() === auth.uid) ||
-            (data.exists() &&
-             (data.child('authorUid').val() === auth.uid ||
-              root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))"
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ((!data.exists() && newData.child('authorUid').val() === auth.uid) || (data.exists() && (data.child('authorUid').val() === auth.uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))"
       }
     },
 
     "activityPosts": {
       ".read": "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
       "$postId": {
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           ((!data.exists() && newData.child('authorUid').val() === auth.uid) ||
-            (data.exists() &&
-             (data.child('authorUid').val() === auth.uid ||
-              root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ((!data.exists() && newData.child('authorUid').val() === auth.uid) || (data.exists() && (data.child('authorUid').val() === auth.uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
 
         "authorUid": {
           ".validate": "!data.exists() || newData.val() === data.val()"
         },
         "authorType": {
-            ".validate":
-              "newData.val() === 'user' ||
-               root.child('adminRoles').child(auth.uid).child('role').val() === newData.val() ||
-               (newData.val() === 'org' &&
-                newData.parent().child('authorOrgKey').isString() &&
-                root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('ownerUid').val() === auth.uid &&
-                root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('approved').val() === true)"
+            ".validate": "newData.val() === 'user' || root.child('adminRoles').child(auth.uid).child('role').val() === newData.val() || (newData.val() === 'org' && newData.parent().child('authorOrgKey').isString() && root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('ownerUid').val() === auth.uid && root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('approved').val() === true)"
           },
           "authorName": {
-            ".validate":
-              "newData.isString() &&
-               (newData.parent().child('authorType').val() !== 'org' ||
-                newData.val() === root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val() + '').child('name').val())"
+            ".validate": "newData.isString() && (newData.parent().child('authorType').val() !== 'org' || newData.val() === root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val() + '').child('name').val())"
           },
         "text": { ".validate": "newData.isString() && newData.val().length <= 2000" },
         "imageUrl": { ".validate": "newData.isString() && newData.val().length <= 2000000" }
@@ -412,36 +291,14 @@
     "activityComments": {
       "$postId": {
         ".read": "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
-        ".write":
-          "auth != null &&
-           !root.child('bannedUsers').child(auth.uid).exists() &&
-           !newData.exists() &&
-           (root.child('activityPosts').child($postId).child('authorUid').val() === auth.uid ||
-            root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')",
+        ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && !newData.exists() && (root.child('activityPosts').child($postId).child('authorUid').val() === auth.uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')",
         "$commentId": {
-          ".write":
-            "auth != null &&
-             !root.child('bannedUsers').child(auth.uid).exists() &&
-             ((!data.exists() && newData.child('authorUid').val() === auth.uid &&
-               root.child('activityPosts').child($postId).exists()) ||
-              (data.exists() &&
-               (data.child('authorUid').val() === auth.uid ||
-                root.child('activityPosts').child($postId).child('authorUid').val() === auth.uid ||
-                root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
+          ".write": "auth != null && !root.child('bannedUsers').child(auth.uid).exists() && ((!data.exists() && newData.child('authorUid').val() === auth.uid && root.child('activityPosts').child($postId).exists()) || (data.exists() && (data.child('authorUid').val() === auth.uid || root.child('activityPosts').child($postId).child('authorUid').val() === auth.uid || root.child('adminRoles').child(auth.uid).child('role').val() === 'creator')))",
         "authorType": {
-            ".validate":
-              "newData.val() === 'user' ||
-               root.child('adminRoles').child(auth.uid).child('role').val() === newData.val() ||
-               (newData.val() === 'org' &&
-                newData.parent().child('authorOrgKey').isString() &&
-                root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('ownerUid').val() === auth.uid &&
-                root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('approved').val() === true)"
+            ".validate": "newData.val() === 'user' || root.child('adminRoles').child(auth.uid).child('role').val() === newData.val() || (newData.val() === 'org' && newData.parent().child('authorOrgKey').isString() && root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('ownerUid').val() === auth.uid && root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val()).child('approved').val() === true)"
           },
           "authorName": {
-            ".validate":
-              "newData.isString() &&
-               (newData.parent().child('authorType').val() !== 'org' ||
-                newData.val() === root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val() + '').child('name').val())"
+            ".validate": "newData.isString() && (newData.parent().child('authorType').val() !== 'org' || newData.val() === root.child('orgDirectory').child(newData.parent().child('authorOrgKey').val() + '').child('name').val())"
           },
           "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 1000" }
         }

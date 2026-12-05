@@ -17,6 +17,7 @@ import { signOut } from "firebase/auth";
 import { Theme, useStyles, useTheme } from "../theme";
 import { Text, TextInput } from "../components/ui/Text";
 import { ThemeSwitch } from "../components/ui/ThemeSwitch";
+import { FeedbackLink } from "../components/FeedbackLink";
 
 type Org = {
   name?: string;
@@ -440,6 +441,7 @@ export default function OrgProfile() {
           )}
         </View>
 
+        <FeedbackLink from="org-profile" />
         <ThemeSwitch />
 
         {/* logout */}

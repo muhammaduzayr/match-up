@@ -102,8 +102,21 @@ const FILTERS = [
   (img) => img.grayscale().threshold(200).negate({ alpha: false }),
 ];
 
+// A close-up of the ID line, so the admin can check what was read
+async function closeUp(base, spot) {
+  if (!spot) return null;
+  const meta = await sharp(base).metadata();
+  const h = Math.max(spot.y1 - spot.y0, 8);
+  const left = Math.max(0, Math.round(spot.x0 - h * 3));
+  const top = Math.max(0, Math.round(spot.y0 - h * 2));
+  const width = Math.min(meta.width - left, Math.round(spot.x1 - spot.x0 + h * 12));
+  const height = Math.min(meta.height - top, Math.round(h * 5));
+  if (width < 10 || height < 10) return null;
+  return sharp(base).extract({ left, top, width, height }).resize({ height: 140 }).jpeg({ quality: 80 }).toBuffer();
+}
+
 /**
- * @returns {Promise<{matched: boolean, detectedId: string|null, detectedServer: string|null}>}
+ * @returns {Promise<{matched: boolean, detectedId: string|null, detectedServer: string|null, idCrop: Buffer|null}>}
  * matched is true only when both the ID and the server are read exactly.
  */
 export async function findMlId(imageBuffer, typedId, typedServer) {
@@ -120,6 +133,18 @@ export async function findMlId(imageBuffer, typedId, typedServer) {
   const seen = new Map(); // "id_server" -> times read
   let looseHit = null;
   let zoomsLeft = 4; // zooming costs a few extra reads
+  let spot = null; // where an ID line was seen, in base-image pixels
+  const remember = (data, id, region, scale) => {
+    const box = findLine(data, id);
+    if (!box) return false;
+    spot = {
+      x0: box.x0 / scale + region.left,
+      x1: box.x1 / scale + region.left,
+      y0: box.y0 / scale + region.top,
+      y1: box.y1 / scale + region.top,
+    };
+    return true;
+  };
 
   for (const filter of FILTERS) {
     for (const region of regions(width, height)) {
@@ -135,6 +160,9 @@ export async function findMlId(imageBuffer, typedId, typedServer) {
 
       const { data } = await worker.recognize(crop, {}, { text: true, blocks: true });
       const { pairs, loose } = parseMlIds(data.text);
+      // prefer the line with the typed ID; otherwise any ID-looking number
+      const seenId = loose.includes(typedId) ? typedId : loose.find((n) => n.length >= 8 && n.length <= 10);
+      if (seenId && (!spot || seenId === typedId)) remember(data, seenId, region, scale);
 
       if (zoomsLeft > 0 && loose.includes(typedId) && !pairs.some((p) => p.id === typedId)) {
         const box = findLine(data, typedId);
@@ -146,7 +174,7 @@ export async function findMlId(imageBuffer, typedId, typedServer) {
 
       for (const p of pairs) {
         if (p.id === typedId && p.server === typedServer) {
-          return { matched: true, detectedId: p.id, detectedServer: p.server };
+          return { matched: true, detectedId: p.id, detectedServer: p.server, idCrop: await closeUp(base, spot) };
         }
         const key = `${p.id}_${p.server}`;
         seen.set(key, (seen.get(key) || 0) + 1);
@@ -158,5 +186,5 @@ export async function findMlId(imageBuffer, typedId, typedServer) {
   // no exact match: report what was read most often, to show the player
   const best = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
   const [detectedId, detectedServer] = best ? best[0].split("_") : [looseHit, null];
-  return { matched: false, detectedId, detectedServer };
+  return { matched: false, detectedId, detectedServer, idCrop: await closeUp(base, spot) };
 }

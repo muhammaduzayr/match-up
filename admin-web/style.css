@@ -57,6 +57,11 @@ main { max-width: 900px; margin: 0 auto; padding: 24px; }
 .form label { width: 100%; }
 .empty { color: var(--dim); padding: 12px 0; }
 .hint + input { margin: 12px 0; }
+.shots { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.shots img { border: 1px solid var(--line); max-width: 100%; height: auto; }
+.shots .crop { width: auto; height: 70px; }
+.shots .full { width: 260px; height: auto; object-fit: contain; cursor: zoom-in; }
+.shots .full.big { width: 100%; cursor: zoom-out; }
 
 #toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);

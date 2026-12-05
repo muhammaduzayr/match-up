@@ -5,7 +5,7 @@ Last updated: 2026-11-29
 ## Setup
 - Expo SDK 58, React Native 0.88. Needs Node 22.13+ or 24.3+. This PC has Node 26.13.1 (updated 2026-11-28).
 - Start the app with `npx expo start`, then scan the QR code in Expo Go.
-- `database.rules.json` is the copy of the Realtime Database rules. The live rules are edited in the Firebase console, so update this copy whenever they change. It has line breaks inside strings like the console version, so it is not strict JSON.
+- `database.rules.json` is the copy of the Realtime Database rules. The live rules are edited in the Firebase console, so update this copy whenever they change. It is strict JSON, with each rule on one line, so VS Code shows no errors.
 - The screenshot server address comes from `EXPO_PUBLIC_SERVER_URL` in a root `.env` file. Without it the app uses the computer running Expo, port 3000.
 - To run the screenshot server locally: `cd server` then `npm start`. It needs `server/serviceAccountKey.json`. Allow Node through Windows Firewall when asked.
 - The screenshot server needs a Firebase service account key at `server/serviceAccountKey.json` (ignored by git) to save ML ID verification. Without it, `/verifyMlId` answers "verification is not set up".
@@ -83,7 +83,7 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 - 2026-11-28: adding a roster player can't overwrite another player.
 - 2026-11-28: every screen keeps clear of notches and the navigation bar (safe area in `app/_layout.tsx`).
 - 2026-11-28: banned users see a "banned" message and are signed out.
-- 2026-11-28: screenshot server chosen to run free on Hugging Face Spaces (sleeps only after 48 hours unused; Render free sleeps after 15 minutes). Added `server/Dockerfile`, `.dockerignore` and a Space `README.md`. The key can come from the `FIREBASE_SERVICE_ACCOUNT` secret. All three screenshot endpoints need a signed-in user and allow 30 calls per user per 10 minutes. Removed `/stats`, `/heroes` and `/debug`, which showed other users' results and screenshot crops. Hero icon links use the server's real address instead of `localhost`.
+- 2026-11-28: screenshot server prepared for hosting (moved to Render on 2026-12-05, see To do). Added `server/Dockerfile`, `.dockerignore` and a Space `README.md`. The key can come from the `FIREBASE_SERVICE_ACCOUNT` secret. All three screenshot endpoints need a signed-in user and allow 30 calls per user per 10 minutes. Removed `/stats`, `/heroes` and `/debug`, which showed other users' results and screenshot crops. Hero icon links use the server's real address instead of `localhost`.
 - 2026-11-28: news sync uses Google News RSS (Dot Esports blocks scripts with a Cloudflare check), the tier list parser matches the current mlbb.gg page and updates one fixed item (`mplUpdates/tierlist-mlbb-gg`), old test items are deleted on the next run, and a run that finds nothing fails instead of posting a test item. The News screen hides test items. Puppeteer moved from the app into the sync tool.
 
 - 2026-11-29: redesigned every screen (light and dark mode, gradients, Barlow fonts, cut corners). Home rebuilt; Squads restyled. Both now use fast lists and saved data. Theme switch on the player and organisation profiles, quick toggle on Home. Checked with browser screenshots using fake data and an Android build; not yet checked on a phone.
@@ -102,12 +102,24 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 
 - 2026-11-29: deleted unused files: old colour setup (`constants/`, `hooks/useColorScheme*`), unused fonts and template images in `assets/`, `server/rank-icons/` and `server/debug/`. The debug screenshot crops are still in older git commits.
 
+- 2026-11-29: squad screens show player names instead of user IDs. "FAQs" and "Support & Help" replaced by one "Help & FAQs" screen (`app/help.tsx`).
+
+- 2026-12-05: in-app feedback for UAT: "Send feedback" on Profile, organisation profile and Help & FAQs (`app/feedback.tsx`). It saves to `feedback` in the database and shows in a Feedback tab on the admin website. Tester guide: https://claude.ai/artifact/6U4DDyhYwWvQbM16sXGywR
+
+- 2026-12-05: app ID set to `com.matchup.app` (Android and iPhone) and `eas.json` added: `preview` builds an Android install file (APK) for testers. Its `EXPO_PUBLIC_SERVER_URL` must be set to the hosted screenshot server, because `.env` is not sent to Expo's build service. Survey: `tools/uat/create-survey-form.gs` creates it as a Google Form.
+
+- 2026-12-05: Expo project linked to the `jaihoo` account (`@jaihoo/match-up`, https://expo.dev/accounts/jaihoo/projects/match-up). Expo packages updated to the latest SDK 58 patch versions (expo-doctor: 20/20). Android test builds: `npx eas-cli build --platform android --profile preview`; Expo stores the signing key.
+  - Terminal sign-in to Expo: `npx expo login` crashes opening the browser on this PC. Use `npx eas-cli login --device` (approve on expo.dev) or `npx expo login --no-browser -u jaihoo`.
+
+- 2026-12-05: first Android test build (version 1.0.0, build 1): https://expo.dev/artifacts/eas/cyzr8P1tsCENpHfe1CmKOuHD_YgGVOgT25ZcxStzEAY.apk (140 MB, link expires 2026-12-19). Firebase asks for async-storage v1 as an optional peer, so `package.json` overrides it to the app's v2; without that, `npm ci` on Expo's servers fails.
+
+- 2026-12-05: the screenshot server keeps each player's latest ML screenshot (about 80 KB) and a close-up of the ID line in `mlScreenshots/<uid>`, readable only by the creator. Admin website **Verifications** tab shows them with Remove badge and Delete screenshot. Needs the server redeployed (push to the branch Render uses) and the rules published.
+
 ## Still to improve
 - Email verification is sent but not required.
 - Teammate ratings and a report button (not built).
 - Owner checks are manual, so they need moderators as the app grows.
 - Other long lists (matchmaking, tournaments, scrims, news, alerts) still draw everything at once and re-download on each visit.
-- The squad pop-up on the Squads screen shows user IDs instead of player names.
 - Post images and photos are still stored inside the database.
 
 ## To do by hand
@@ -117,12 +129,14 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 - [ ] Try the screenshot check with real screenshots from several phones.
 - [ ] Publish `database.rules.json` in the Firebase console (Realtime Database → Rules). Remove the line breaks inside strings if the console complains.
 - [ ] Create a service account key (Firebase console → Project settings → Service accounts → Generate new private key). For local testing save it as `server/serviceAccountKey.json`.
-- [ ] Host the screenshot server on Hugging Face Spaces (free):
-  1. Create a free account at https://huggingface.co, then New Space → SDK **Docker** → Blank, visibility **Private**.
-  2. Upload everything in `server/` except `node_modules`, `debug` and `serviceAccountKey.json` (Files → Upload, or `git push` to the Space).
-  3. Space Settings → Secrets → add `FIREBASE_SERVICE_ACCOUNT` with the whole key JSON pasted in.
-  4. When it shows Running, open `https://<user>-<space>.hf.space/` and check it says `"ready": true`.
-  5. Add `EXPO_PUBLIC_SERVER_URL=https://<user>-<space>.hf.space` to a `.env` file in the project root and restart `npx expo start`.
+- [x] Host the screenshot server on Render (free; Hugging Face no longer offers free Docker Spaces to new accounts):
+  1. Sign up at https://render.com with your GitHub account.
+  2. New → Web Service → choose the `match-up` repository.
+  3. Branch `redesign-and-fixes` (`main` once merged), Root Directory `server`, Runtime Node, Build Command `npm ci`, Start Command `npm start`, Instance Type Free.
+  4. Environment variable `FIREBASE_SERVICE_ACCOUNT` = the whole contents of `server/serviceAccountKey.json`.
+  5. After the deploy, open the service's `onrender.com` address: it should show `"ready": true`.
+  6. Done 2026-12-05: https://matchup-server.onrender.com is in `.env` and `eas.json`.
+  The free service sleeps after 15 minutes unused and takes up to about 2 minutes to wake; the app waits up to 150 seconds.
 - [x] Update Node: done 2026-11-28 (26.13.1)
 - [ ] Revoke the OpenAI key ending `K80A` at https://platform.openai.com/api-keys
 - [ ] Delete old birthdates and phone numbers from Firestore (`users` collection) if they aren't needed
@@ -130,4 +144,3 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 
 ## Decisions needed
 - Images: staying free, so images stay shrunk and stored in the database (decided 2026-11-28).
-- App ID for the stores. Suggested: `com.muhammaduzayr.matchup`.

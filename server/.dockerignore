@@ -1,6 +1,0 @@
-node_modules
-serviceAccountKey.json
-.env
-.env.*
-debug
-requests.log

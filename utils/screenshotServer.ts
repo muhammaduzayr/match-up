@@ -26,8 +26,8 @@ async function fetchWithTimeout(url: string, ms: number, options?: RequestInit) 
 async function checkServer() {
   let status: { ready?: boolean };
   try {
-    // a sleeping hosted server needs longer to wake up
-    const res = await fetchWithTimeout(`${SERVER_BASE}/`, hosted ? 60_000 : 6_000);
+    // a free hosted server sleeps when unused and can take ~2 minutes to wake
+    const res = await fetchWithTimeout(`${SERVER_BASE}/`, hosted ? 150_000 : 6_000);
     status = await res.json();
   } catch {
     throw new Error(

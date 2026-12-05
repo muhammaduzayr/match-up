@@ -35,6 +35,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       "signuppage",
       "org-login",
       "org-register",
+      "help",
     ];
     const isPublic = publicRoutes.includes(first);
 
@@ -109,6 +110,8 @@ function AppStack() {
           <Stack.Screen name="signuppage" />
           <Stack.Screen name="org-login" />
           <Stack.Screen name="alerts/index" />
+          <Stack.Screen name="help" />
+          <Stack.Screen name="feedback" />
 
           {/* org */}
           <Stack.Screen name="org-profile" />

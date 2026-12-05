@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-auth.js";
 import {
   getDatabase, connectDatabaseEmulator, ref, get, set, update, remove, push, onValue,
-  query, orderByKey, limitToLast,
+  query, orderByKey, orderByChild, limitToLast,
 } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-database.js";
 
 // ?emulator on localhost points at the local test emulators instead of the real project
@@ -146,6 +146,8 @@ function startWatching() {
   watch("banned", ref(db, "bannedUsers"));
   watch("admins", ref(db, "adminRoles"));
   watch("contact", ref(db, "appConfig"));
+  watch("feedback", ref(db, "feedback"));
+  watch("screens", query(ref(db, "mlScreenshots"), orderByChild("at"), limitToLast(50)));
   watch("posts", latest("activityPosts"));
   watch("lobbies", ref(db, "matchmaking/posts"));
   watch("scrims", ref(db, "scrims"));
@@ -228,7 +230,8 @@ function approvalsPage(view) {
     fill(ownerBox,
       ownerRequests().map(([uid, r]) =>
         row([r.name || nameOf(uid), " ", el("span", { className: "code", textContent: r.code })],
-          [`ML ID ${r.mlId} (${r.serverId}) · asked ${when(r.createdAt)}`],
+          [`ML ID ${r.mlId} (${r.serverId}) · asked ${when(r.createdAt)}`,
+           data.screens?.[uid] ? "Their last screenshot is under Verifications." : "No screenshot uploaded yet."],
           [button("Approve", "primary", (b) => approveOwner(b, uid, r)),
            button("Reject", "danger", (b) => rejectOwner(b, uid, r))])),
       "No owner checks waiting.");
@@ -422,11 +425,118 @@ function metaPage(view) {
   };
 }
 
+// ---------- page: verifications ----------
+const RESULTS = { checked: "Screenshot checked", "no-match": "Not matched", claimed: "ID used by another account" };
+const safeImage = (src) => (/^data:image\/jpeg;base64,/.test(src || "") ? src : null);
+
+function verificationsPage(view) {
+  const filter = el("div", { className: "actions" });
+  const box = el("div");
+  let showing = "all";
+  view.append(card("ML ID checks",
+    "The latest screenshot each player uploaded. Compare the close-up with the ID they typed; remove the badge if it doesn't match or the screenshot looks edited.",
+    filter, box));
+
+  const removeBadge = (b, uid, s) => {
+    if (!confirm(`Remove the ML ID badge from ${nameOf(uid)}?`)) return;
+    act(b, "Badge removed.", async () => {
+      const key = `${s.mlId}_${s.serverId}`;
+      const holder = (await get(ref(db, `mlClaims/${key}`))).val();
+      const changes = {
+        [`profiles/${uid}/mlVerified`]: null,
+        [`profiles/${uid}/verifiedMlId`]: null,
+        [`profiles/${uid}/verifiedServerId`]: null,
+        [`profiles/${uid}/ownerVerified`]: null,
+      };
+      // free the ID so its real owner can claim it
+      if (holder?.uid === uid) changes[`mlClaims/${key}`] = null;
+      await update(ref(db), changes);
+      await notify(uid, "ML ID badge removed", "An admin couldn't confirm your screenshot. Upload a full, unedited screenshot of your profile page.");
+    });
+  };
+
+  return function draw() {
+    filter.replaceChildren(
+      ...[["all", "All"], ["checked", "Checked"], ["problem", "Not matched"]].map(([value, label]) => {
+        const b = el("button", { type: "button", textContent: label, className: showing === value ? "primary" : "" });
+        b.addEventListener("click", () => { showing = value; draw(); });
+        return b;
+      })
+    );
+    const list = entries(data.screens)
+      .filter(([, s]) => showing === "all" || (showing === "checked") === (s.result === "checked"))
+      .sort(([, a], [, b]) => (b.at || 0) - (a.at || 0));
+    fill(box,
+      list.map(([uid, s]) => {
+        const full = safeImage(s.image);
+        const crop = safeImage(s.idCrop);
+        const pictures = el("div", { className: "shots" },
+          crop && el("img", { src: crop, alt: "Close-up of the ID line", className: "crop" }),
+          full && el("img", { src: full, alt: "Uploaded screenshot", className: "full",
+            title: "Click to enlarge", onClick: (e) => e.currentTarget.classList.toggle("big") }));
+        const read = s.detectedId ? `${s.detectedId} (${s.detectedServer || "?"})` : "nothing";
+        const badgeOn = s.result === "checked" && data.profiles?.[uid]?.mlVerified === true;
+        const r = row(
+          [nameOf(uid), el("span", { className: s.result === "checked" ? "tag" : "tag bad", textContent: (RESULTS[s.result] || s.result).toUpperCase() })],
+          [`Typed ID ${s.mlId} (${s.serverId}) · read ${read}`, when(s.at)],
+          [badgeOn && button("Remove badge", "danger", (b) => removeBadge(b, uid, s)),
+           button("Delete screenshot", "", (b) => {
+             if (confirm("Delete this screenshot? The player's badge stays as it is.")) act(b, "Screenshot deleted.", () => remove(ref(db, `mlScreenshots/${uid}`)));
+           })].filter(Boolean));
+        r.append(pictures);
+        return r;
+      }),
+      "No screenshots yet.");
+  };
+}
+
+// ---------- page: feedback ----------
+const FEEDBACK_TYPES = { bug: "Something broke", confusing: "Confusing", idea: "Idea", other: "Other" };
+const newFeedback = () => entries(data.feedback).filter(([, f]) => f.status !== "done");
+
+function feedbackPage(view) {
+  const filter = el("div", { className: "actions" });
+  const box = el("div");
+  let showing = "new";
+  view.append(card("Feedback from testers", "Sent from the app's Send feedback screen. Mark each one done once handled.", filter, box));
+
+  const setStatus = (b, id, status) =>
+    act(b, status === "done" ? "Marked as done." : "Moved back to new.", () =>
+      update(ref(db, `feedback/${id}`), { status }));
+
+  return function draw() {
+    filter.replaceChildren(
+      ...[["new", "New"], ["done", "Done"], ["all", "All"]].map(([value, label]) => {
+        const b = el("button", { type: "button", textContent: label, className: showing === value ? "primary" : "" });
+        b.addEventListener("click", () => { showing = value; draw(); });
+        return b;
+      })
+    );
+    const list = entries(data.feedback)
+      .filter(([, f]) => showing === "all" || (showing === "done") === (f.status === "done"))
+      .sort(([, a], [, b]) => (b.createdAt || 0) - (a.createdAt || 0));
+    fill(box,
+      list.map(([id, f]) =>
+        row(
+          [FEEDBACK_TYPES[f.type] || "Feedback", el("span", { className: f.type === "bug" ? "tag bad" : "tag", textContent: (f.name || "Unnamed").toUpperCase() })],
+          [f.text, [when(f.createdAt), f.screen && `from ${f.screen}`, f.device, f.appVersion && `v${f.appVersion}`].filter(Boolean).join(" · ")],
+          [f.status === "done"
+            ? button("Reopen", "", (b) => setStatus(b, id, "new"))
+            : button("Done", "primary", (b) => setStatus(b, id, "done")),
+           button("Delete", "danger", (b) => {
+             if (confirm("Delete this feedback?")) act(b, "Deleted.", () => remove(ref(db, `feedback/${id}`)));
+           })])),
+      showing === "new" ? "No new feedback." : "Nothing here.");
+  };
+}
+
 // ---------- tabs ----------
 const TABS = [
   { id: "approve", label: "To approve", page: approvalsPage, creatorOnly: true, count: () => pendingOrgs().length + ownerRequests().length },
   { id: "users", label: "Users", page: usersPage, creatorOnly: true },
   { id: "content", label: "Content", page: contentPage, creatorOnly: true },
+  { id: "verify", label: "Verifications", page: verificationsPage, creatorOnly: true, count: () => entries(data.screens).filter(([, s]) => s.result !== "checked").length },
+  { id: "feedback", label: "Feedback", page: feedbackPage, creatorOnly: true, count: () => newFeedback().length },
   { id: "news", label: "News", page: newsPage },
   { id: "meta", label: "Meta heroes", page: metaPage },
 ];

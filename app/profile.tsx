@@ -19,6 +19,7 @@ import { Theme, useStyles, useTheme } from "../theme";
 import { Text } from "../components/ui/Text";
 import { MlBadge } from "../components/MlBadge";
 import { ThemeSwitch } from "../components/ui/ThemeSwitch";
+import { FeedbackLink } from "../components/FeedbackLink";
 
 const RANK_LOGOS: Record<string, any> = {
   Warrior: require("../assets/images/warrior.png"),
@@ -363,6 +364,7 @@ export default function ProfileScreen() {
         <Text style={s.bioTxt}>{bio}</Text>
       </View>
 
+      <FeedbackLink from="profile" />
       <ThemeSwitch />
 
       {/* logout */}

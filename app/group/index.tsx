@@ -35,7 +35,8 @@ import { Theme, useStyles, useTheme } from "../../theme";
 import { Text, TextInput } from "../../components/ui/Text";
 import { CutBox } from "../../components/ui/CutBox";
 import { ScreenBackground } from "../../components/ui/ScreenBackground";
-import { useCached } from "../../utils/useCached"; // 👈 NEW
+import { useCached } from "../../utils/useCached";
+import { useNames } from "../../utils/useNames"; // 👈 NEW
 
 type Squad = {
   name: string;
@@ -83,6 +84,11 @@ export default function GroupsIndex() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Squad | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  // names for everyone in the open squad
+  const nameOf = useNames([
+    ...Object.keys(detail?.members ?? {}),
+    ...Object.keys(detail?.requests ?? {}),
+  ]);
 
   // List of squads (live)
   useEffect(() => {
@@ -763,7 +769,7 @@ export default function GroupsIndex() {
                   Object.entries(detail.members).map(([uid, m]) => (
                     <View key={uid} style={detailS.row}>
                       <View>
-                        <Text style={detailS.rowName}>{uid}</Text>
+                        <Text style={detailS.rowName}>{nameOf(uid)}</Text>
                         <Text style={detailS.rowSub}>
                           {m.role || "Member"}
                         </Text>
@@ -806,9 +812,7 @@ export default function GroupsIndex() {
                       ([uid, r]) => (
                         <View key={uid} style={detailS.reqRow}>
                           <View>
-                            <Text style={detailS.rowName}>
-                              {uid}
-                            </Text>
+                            <Text style={detailS.rowName}>{nameOf(uid)}</Text>
                             <Text style={detailS.rowSub}>
                               {r.status || "pending"}
                             </Text>

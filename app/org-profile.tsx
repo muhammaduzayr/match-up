@@ -8,6 +8,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -19,13 +20,58 @@ import { Text, TextInput } from "../components/ui/Text";
 import { ThemeSwitch } from "../components/ui/ThemeSwitch";
 import { FeedbackLink } from "../components/FeedbackLink";
 
+type PlayerStats = {
+  kills?: number;
+  deaths?: number;
+  assists?: number;
+  matches?: number;
+  savage?: number;
+  maniac?: number;
+};
+
+type RosterEntry = {
+  ign?: string;
+  role?: string;
+  // filled in for teams imported from the MPL MY site
+  playStyle?: string;
+  secondRole?: string;
+  previousTeam?: string;
+  seasonStats?: PlayerStats;
+};
+
+type Match = {
+  stage: string;
+  date: string;
+  time?: string | null;
+  home: string;
+  away: string;
+  homeScore: number;
+  awayScore: number;
+  result: "win" | "loss";
+};
+
+type SeasonSummary = {
+  regularSeason?: { wins: number; losses: number };
+  playoffs?: { wins: number; losses: number } | null;
+  placement?: string;
+  matches?: Match[];
+};
+
 type Org = {
   name?: string;
   tag?: string;
   tier?: string;
+  shortName?: string;
   logoUrl?: string;
   logoBase64?: string;
-  roster?: Record<string, { ign?: string; role?: string }>;
+  slogan?: string;
+  description?: string;
+  socials?: Record<string, string>;
+  staff?: Record<string, { name?: string; role?: string }>;
+  achievements?: Record<string, string>;
+  seasons?: Record<string, SeasonSummary>;
+  importedFrom?: string;
+  roster?: Record<string, RosterEntry>;
   approved?: boolean;
   stats?: {
     mplWins?: number;
@@ -35,7 +81,8 @@ type Org = {
   };
 };
 
-type RosterItem = { key: string; ign: string; role: string };
+// `extra` keeps the imported details (play style, stats...) through a roster save
+type RosterItem = { key: string; ign: string; role: string; extra?: RosterEntry };
 
 export default function OrgProfile() {
   const C = useTheme();
@@ -75,18 +122,7 @@ export default function OrgProfile() {
         const data = snap.val() as Org;
         setOrg(data);
 
-        // prime roster draft
-        const items: RosterItem[] = [];
-        if (data.roster) {
-          Object.entries(data.roster).forEach(([rk, rv]) => {
-            items.push({
-              key: rk,
-              ign: String(rv?.ign ?? ""),
-              role: String(rv?.role ?? ""),
-            });
-          });
-        }
-        setRosterDraft(items);
+        setRosterDraft(toRosterList(data));
 
         // prime stats draft
         const st = data.stats || {};
@@ -147,12 +183,12 @@ export default function OrgProfile() {
 
   const saveRoster = async () => {
     try {
-      const obj: Record<string, { ign: string; role: string }> = {};
+      const obj: Record<string, RosterEntry> = {};
       rosterDraft.forEach((p, i) => {
         if (!p.ign.trim() && !p.role.trim()) return; // skip blank rows
         let k = p.key || `player${i + 1}`;
         while (obj[k]) k = `${k}_`; // never let two rows share a key
-        obj[k] = { ign: p.ign.trim(), role: p.role.trim() };
+        obj[k] = { ...p.extra, ign: p.ign.trim(), role: p.role.trim() };
       });
 
       await update(ref(rtdb, `orgDirectory/${key}`), {
@@ -258,6 +294,7 @@ export default function OrgProfile() {
           <Text style={styles.orgName}>{org.name || "Organization"}</Text>
           <Text style={styles.subtitle}>
             {org.tag ? `${org.tag} Team` : "MLBB organization"}
+            {org.shortName ? `  ·  ${org.shortName}` : ""}
           </Text>
           {org.approved !== true && (
             <Text style={{ color: C.warn, fontSize: 12, marginTop: 2 }}>Pending approval</Text>
@@ -281,6 +318,49 @@ export default function OrgProfile() {
           </View>
         </View>
 
+        {/* ABOUT (imported teams have a slogan, description and socials) */}
+        {(org.slogan || org.description || org.socials) && (
+          <View style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { marginBottom: 8 }]}>About</Text>
+            {!!org.slogan && <Text style={styles.slogan}>“{org.slogan}”</Text>}
+            {!!org.description && <Text style={styles.bodyTxt}>{org.description}</Text>}
+            {org.socials && (
+              <View style={styles.socialRow}>
+                {Object.entries(org.socials).map(([site, url]) => (
+                  <TouchableOpacity
+                    key={site}
+                    style={styles.socialBtn}
+                    onPress={() => openLink(url)}
+                    accessibilityLabel={`Open ${site}`}
+                  >
+                    <Ionicons name={socialIcon(site)} size={18} color={C.accent} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+            {!!org.importedFrom && (
+              <TouchableOpacity onPress={() => openLink(org.importedFrom!)}>
+                <Text style={styles.sourceTxt}>
+                  Info from the official MPL MY website. Tap to view the source.
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* ACHIEVEMENTS */}
+        {org.achievements && Object.keys(org.achievements).length > 0 && (
+          <View style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { marginBottom: 8 }]}>Achievements</Text>
+            {Object.entries(org.achievements).map(([k, text]) => (
+              <View key={k} style={styles.listRow}>
+                <Ionicons name="trophy" size={16} color={C.accent} />
+                <Text style={styles.listTxt}>{text}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
         {/* ROSTER */}
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
@@ -292,17 +372,7 @@ export default function OrgProfile() {
                   style={styles.btnGhost}
                   onPress={() => {
                     // reset from DB snapshot and exit edit
-                    const items: RosterItem[] = [];
-                    if (org.roster) {
-                      Object.entries(org.roster).forEach(([rk, rv]) => {
-                        items.push({
-                          key: rk,
-                          ign: String(rv?.ign ?? ""),
-                          role: String(rv?.role ?? ""),
-                        });
-                      });
-                    }
-                    setRosterDraft(items);
+                    setRosterDraft(toRosterList(org));
                     setEditRoster(false);
                   }}
                 >
@@ -355,6 +425,7 @@ export default function OrgProfile() {
                     <View style={styles.rolePill}>
                       <Text style={styles.roleTxt}>{p.role || "Role"}</Text>
                     </View>
+                    <PlayerDetails p={p.extra} />
                   </>
                 )}
               </View>
@@ -370,6 +441,35 @@ export default function OrgProfile() {
             )}
           </View>
         </View>
+
+        {/* STAFF */}
+        {org.staff && Object.keys(org.staff).length > 0 && (
+          <View style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { marginBottom: 8 }]}>Staff</Text>
+            {Object.entries(org.staff).map(([k, s]) => (
+              <View key={k} style={styles.listRow}>
+                <Ionicons name="clipboard-outline" size={16} color={C.accent} />
+                <Text style={styles.listTxt}>
+                  <Text style={{ fontFamily: "Barlow_700Bold" }}>{s?.name || "—"}</Text>
+                  {s?.role ? `  ·  ${s.role}` : ""}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* SEASON RESULTS */}
+        {org.seasons &&
+          Object.entries(org.seasons)
+            .sort(([a], [b]) => seasonNum(b) - seasonNum(a))
+            .map(([sk, season]) => (
+              <SeasonCard
+                key={sk}
+                title={`MPL MY Season ${seasonNum(sk)}`}
+                season={season}
+                ownTag={org.shortName}
+              />
+            ))}
 
         {/* STATISTICS */}
         <View style={styles.sectionCard}>
@@ -463,10 +563,130 @@ function toRosterList(org: Org): RosterItem[] {
   const arr: RosterItem[] = [];
   if (org.roster) {
     Object.entries(org.roster).forEach(([k, v]) =>
-      arr.push({ key: k, ign: String(v?.ign ?? ""), role: String(v?.role ?? "") })
+      arr.push({ key: k, ign: String(v?.ign ?? ""), role: String(v?.role ?? ""), extra: v || {} })
     );
   }
   return arr;
+}
+
+function seasonNum(key: string) {
+  return parseInt(key.replace(/\D/g, ""), 10) || 0;
+}
+
+function openLink(url: string) {
+  Linking.openURL(url).catch(() => Alert.alert("Can't open link", url));
+}
+
+function socialIcon(site: string): React.ComponentProps<typeof Ionicons>["name"] {
+  switch (site) {
+    case "facebook": return "logo-facebook";
+    case "instagram": return "logo-instagram";
+    case "tiktok": return "logo-tiktok";
+    case "youtube": return "logo-youtube";
+    case "twitter":
+    case "x": return "logo-twitter";
+    default: return "link-outline";
+  }
+}
+
+// Play style, 2nd role, previous team and season stats, when the org has them
+function PlayerDetails({ p }: { p?: RosterEntry }) {
+  const styles = useStyles(makeStyles);
+  if (!p) return null;
+  const s = p.seasonStats;
+  const lines = [
+    p.playStyle,
+    p.secondRole && `2nd role: ${p.secondRole}`,
+    p.previousTeam && `Prev: ${p.previousTeam}`,
+  ].filter(Boolean) as string[];
+  if (!lines.length && !s) return null;
+  return (
+    <View style={{ marginTop: 8 }}>
+      {lines.map((l) => (
+        <Text key={l} style={styles.playerMeta} numberOfLines={1}>{l}</Text>
+      ))}
+      {s && s.matches != null && (
+        <Text style={styles.playerStats}>
+          K/D/A {s.kills ?? 0}/{s.deaths ?? 0}/{s.assists ?? 0}  ·  {s.matches} games
+        </Text>
+      )}
+    </View>
+  );
+}
+
+const MATCHES_PREVIEW = 5;
+
+function SeasonCard({
+  title,
+  season,
+  ownTag,
+}: {
+  title: string;
+  season: SeasonSummary;
+  ownTag?: string;
+}) {
+  const C = useTheme();
+  const styles = useStyles(makeStyles);
+  const [showAll, setShowAll] = useState(false);
+  const matches = season.matches || [];
+  // newest first
+  const ordered = [...matches].reverse();
+  const shown = showAll ? ordered : ordered.slice(0, MATCHES_PREVIEW);
+  const rec = (r?: { wins: number; losses: number } | null) => (r ? `${r.wins}-${r.losses}` : "—");
+
+  return (
+    <View style={styles.sectionCard}>
+      <Text style={[styles.sectionTitle, { marginBottom: 8 }]}>{title}</Text>
+      <View style={styles.topRow}>
+        <View style={[styles.smallCard, styles.smallCardTight]}>
+          <Text style={styles.smallLabel}>Placement</Text>
+          <Text style={styles.smallValue}>{season.placement || "—"}</Text>
+        </View>
+        <View style={[styles.smallCard, styles.smallCardTight]}>
+          <Text style={styles.smallLabel}>Regular season</Text>
+          <Text style={styles.smallValue}>{rec(season.regularSeason)}</Text>
+        </View>
+        <View style={[styles.smallCard, styles.smallCardTight]}>
+          <Text style={styles.smallLabel}>Playoffs</Text>
+          <Text style={styles.smallValue}>{rec(season.playoffs)}</Text>
+        </View>
+      </View>
+
+      {shown.length > 0 && <Text style={[styles.smallLabel, { marginTop: 14 }]}>Matches</Text>}
+      {shown.map((m, i) => {
+        const isHome = !ownTag || m.home === ownTag;
+        const opponent = isHome ? m.away : m.home;
+        const own = isHome ? m.homeScore : m.awayScore;
+        const opp = isHome ? m.awayScore : m.homeScore;
+        const win = m.result === "win";
+        return (
+          <View key={`${m.date}-${i}`} style={styles.matchRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.matchOpp}>vs {opponent}</Text>
+              <Text style={styles.matchMeta}>
+                {m.stage}  ·  {m.date}
+              </Text>
+            </View>
+            <Text style={styles.matchScore}>
+              {own}-{opp}
+            </Text>
+            <View style={[styles.resultPill, { backgroundColor: win ? C.successBg : C.dangerBg }]}>
+              <Text style={[styles.resultTxt, { color: win ? C.success : C.danger }]}>
+                {win ? "W" : "L"}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+      {matches.length > MATCHES_PREVIEW && (
+        <TouchableOpacity onPress={() => setShowAll((v) => !v)} style={{ marginTop: 10 }}>
+          <Text style={styles.showAllTxt}>
+            {showAll ? "Show fewer" : `Show all ${matches.length} matches`}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
 }
 
 function StatCard({ label, value }: { label: string; value: number }) {
@@ -576,6 +796,7 @@ const makeStyles = (C: Theme) =>
     paddingVertical: 10,
     paddingHorizontal: 18,
   },
+  smallCardTight: { paddingHorizontal: 10 },
   smallLabel: { fontSize: 12, color: C.dim },
   smallValue: { fontSize: 14, fontFamily: "Barlow_600SemiBold", color: C.text },
 
@@ -614,6 +835,40 @@ const makeStyles = (C: Theme) =>
     paddingVertical: 4,
   },
   roleTxt: { color: C.accent, fontFamily: "Barlow_600SemiBold", fontSize: 12 },
+  playerMeta: { color: C.dim, fontSize: 11.5, marginTop: 2 },
+  playerStats: { color: C.text, fontSize: 11.5, marginTop: 4, fontFamily: "Barlow_600SemiBold" },
+
+  // about / lists
+  slogan: { color: C.accent, fontFamily: "Barlow_600SemiBold", fontStyle: "italic", marginBottom: 8 },
+  bodyTxt: { color: C.text, fontSize: 13.5, lineHeight: 20 },
+  socialRow: { flexDirection: "row", gap: 10, marginTop: 12 },
+  socialBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 3,
+    backgroundColor: C.accentSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sourceTxt: { color: C.dim, fontSize: 11.5, marginTop: 12, textDecorationLine: "underline" },
+  listRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5 },
+  listTxt: { color: C.text, fontSize: 13.5, flex: 1 },
+
+  // season results
+  matchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+  },
+  matchOpp: { color: C.text, fontFamily: "Barlow_700Bold" },
+  matchMeta: { color: C.dim, fontSize: 11.5, marginTop: 1 },
+  matchScore: { color: C.text, fontFamily: "BarlowCondensed_700Bold", fontSize: 18 },
+  resultPill: { width: 26, height: 22, borderRadius: 3, alignItems: "center", justifyContent: "center" },
+  resultTxt: { fontFamily: "Barlow_700Bold", fontSize: 12 },
+  showAllTxt: { color: C.accent, fontFamily: "Barlow_600SemiBold", fontSize: 13 },
 
   // inputs/buttons for roster edit
   rosterLabel: { fontSize: 12, color: C.dim, marginBottom: 6 },

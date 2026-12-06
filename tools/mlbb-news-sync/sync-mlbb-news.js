@@ -47,24 +47,35 @@ function cleanText(str = "") {
   return str.replace(/\s+/g, " ").trim();
 }
 
-// Shared keyword filters for tournament news
-const HARD_INCLUDE_TOURNAMENT =
-  /\b(mpl|msc|mwi|m[1-9]|world championship|esports world cup|ewc|playoffs?|regular season|wildcard|grand final|finals?|group stage|tournament)\b/i;
+// How many news items one run adds at most, and how far back it looks
+const MAX_NEWS_ITEMS = 15;
+const NEWS_WINDOW = "7d";
+
+// Title must be about MLBB ("MPL" alone also matches Medibank, cricket, airports)
+const MLBB_TITLE =
+  /\b(mobile legends|mlbb|mpl (id|ph|my|sg|kh|mena|indonesia|philippines|malaysia|singapore|cambodia)|msc|mwi)\b/i;
+
+const TOURNAMENT_TITLE =
+  /\b(mpl|msc|mwi|m[1-9]|world championship|esports world cup|ewc|playoffs?|regular season|wildcard|grand final|finals?|group stage|tournament|season \d+)\b/i;
 
 const HARD_EXCLUDE_GENERIC =
-  /\b(code|codes|redeem|how to|guide|build|mechanics|change your name|hide history|emotes?|tier list)\b/i;
+  /\b(code|codes|redeem|how to|guide|build|mechanics|change your name|hide history|emotes?|tier list|free accounts?|photos|wallpapers?|live score)\b/i;
+
+// Publishers that are stat pages, video or SEO filler, not news articles
+const BLOCKED_SOURCES = /^(youtube|esports charts|vcgamers|gosugamers|tradingview)$/i;
 
 // ---------------------------------------------------------------------
-// 2. Google News RSS – MPL / tournament news
-// (Dot Esports sits behind a Cloudflare bot check and returns 403 to scripts)
+// 2. Google News RSS – latest MLBB news (tournaments, events, updates)
+// (ONE Esports, Dot Esports, esports.gg and Reddit all sit behind a
+// Cloudflare bot check and return 403 to scripts, so Google News is the
+// aggregator that still reaches them)
 // ---------------------------------------------------------------------
 async function fetchTournamentNews() {
-  const q =
-    '"Mobile Legends" (MPL OR MSC OR MWI OR M7 OR M8 OR "Esports World Cup" OR tournament)';
+  const q = '"Mobile Legends" OR MLBB OR "MPL ID" OR "MPL PH" OR "MPL MY"';
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
     q
-  )}+when:30d&hl=en-MY&gl=MY&ceid=MY:en`;
-  console.log("[sync] fetching MLBB tournament news from Google News RSS");
+  )}+when:${NEWS_WINDOW}&hl=en-MY&gl=MY&ceid=MY:en`;
+  console.log("[sync] fetching latest MLBB news from Google News RSS");
 
   const res = await fetch(url);
   if (!res.ok) {
@@ -74,11 +85,9 @@ async function fetchTournamentNews() {
   }
 
   const $ = cheerio.load(await res.text(), { xmlMode: true });
-  const items = [];
+  const candidates = [];
 
   $("item").each((_, el) => {
-    if (items.length >= 10) return;
-
     const $it = $(el);
     const source = cleanText($it.find("source").text());
     let title = cleanText($it.find("title").text());
@@ -88,23 +97,39 @@ async function fetchTournamentNews() {
     }
     const link = cleanText($it.find("link").text());
     const published = Date.parse($it.find("pubDate").text());
-    if (!title || !link) return;
+    if (!title || !link || !Number.isFinite(published)) return;
 
+    if (BLOCKED_SOURCES.test(source)) return;
+    if (!MLBB_TITLE.test(title)) return;
     if (HARD_EXCLUDE_GENERIC.test(title)) return;
-    if (!HARD_INCLUDE_TOURNAMENT.test(title)) return;
-    if (items.some((it) => it.url === link || it.title === title)) return;
 
-    items.push({
-      title,
-      body: `Tournament update${source ? ` from ${source}` : ""}. Open the article for full schedule, results, and standings.`,
-      url: link,
-      createdAt: Number.isFinite(published) ? published : Date.now(),
-      source: "google-news",
-      type: "tournament",
-    });
+    candidates.push({ title, source, link, published });
   });
 
-  console.log(`[sync] tournament items parsed: ${items.length}`);
+  // Google returns results by relevance, not date: newest first
+  candidates.sort((a, b) => b.published - a.published);
+
+  const items = [];
+  for (const c of candidates) {
+    if (items.length >= MAX_NEWS_ITEMS) break;
+    const key = c.title.toLowerCase();
+    if (items.some((it) => it.url === c.link || it.title.toLowerCase() === key)) {
+      continue;
+    }
+    const isTournament = TOURNAMENT_TITLE.test(c.title);
+    items.push({
+      title: c.title,
+      body: isTournament
+        ? `Tournament update from ${c.source || "the web"}. Open the article for full schedule, results, and standings.`
+        : `MLBB news from ${c.source || "the web"}. Open the article for the full story.`,
+      url: c.link,
+      createdAt: c.published,
+      source: c.source || "Google News",
+      type: isTournament ? "tournament" : "news",
+    });
+  }
+
+  console.log(`[sync] news items parsed: ${items.length}`);
   return items;
 }
 
@@ -293,8 +318,8 @@ async function syncNews() {
       body: item.body,
       url: item.url,
       createdAt: item.createdAt,
-      source: item.source,     // "google-news"
-      type: item.type,         // "tournament"
+      source: item.source,     // publisher name, e.g. "Hotspawn"
+      type: item.type,         // "tournament" | "news"
       createdBy: "system-auto",
       createdByRole: "mplAdmin",
     };

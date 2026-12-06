@@ -1,0 +1,2386 @@
+{
+  "source": "https://my.mpl.mobilelegends.com",
+  "scrapedAt": "2026-12-06T06:12:42.064Z",
+  "teams": [
+    {
+      "slug": "ac-esports",
+      "name": "AC Esports",
+      "tag": "AC",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/AC_LOGO.png",
+      "slogan": "THE GAME CHANGER",
+      "description": "AC Esports is an esports organisation built on synergy, discipline, and clear execution rather than ego or hype. Formed with the intention of assembling the right players, coaches, and leadership around a shared system, AC Esports prioritises teamwork, structured growth, and adaptability in every decision they make. With a culture that rewards hunger, professionalism, and long-term progress, AC Esports aims to be a pioneer of esports organisation: bold, strategic, and unafraid to challenge anyone as they work to turn ambition into results.",
+      "socials": {
+        "instagram": "https://www.instagram.com/tdk.momo",
+        "youtube": "https://www.youtube.com/@allcomboesports",
+        "tiktok": "https://www.tiktok.com/@idreenj_",
+        "facebook": "https://www.facebook.com/Izanami.rsg"
+      },
+      "staff": [
+        {
+          "name": "COACH SORA",
+          "role": "Coach"
+        },
+        {
+          "name": "PAUUU",
+          "role": "Assistant Coach"
+        },
+        {
+          "name": "WASABI",
+          "role": "Analyst"
+        }
+      ],
+      "players": [
+        {
+          "ign": "Zahyed",
+          "role": "Jungler",
+          "playStyle": "Carry Jungler",
+          "secondRole": "Gold Laner",
+          "previousTeam": "TEAM REY",
+          "tier": "B+",
+          "stats": {
+            "kills": 38,
+            "deaths": 40,
+            "assists": 55,
+            "matches": 16,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "SyaF",
+          "role": "Jungler",
+          "playStyle": null,
+          "secondRole": null,
+          "previousTeam": null,
+          "tier": null,
+          "stats": {
+            "kills": 24,
+            "deaths": 15,
+            "assists": 9,
+            "matches": 4
+          }
+        },
+        {
+          "ign": "Izanami",
+          "role": "Mid Laner",
+          "playStyle": "Control Mage",
+          "secondRole": "Roamer",
+          "previousTeam": "Homebois",
+          "tier": "A",
+          "stats": {
+            "kills": 8,
+            "deaths": 20,
+            "assists": 42,
+            "matches": 9
+          }
+        },
+        {
+          "ign": "MARTZYY",
+          "role": "Mid Laner",
+          "playStyle": "Flex Mid",
+          "secondRole": "Jungler",
+          "previousTeam": "TEAM REY",
+          "tier": "A+",
+          "stats": {
+            "kills": 22,
+            "deaths": 34,
+            "assists": 54,
+            "matches": 11
+          }
+        },
+        {
+          "ign": "Momo",
+          "role": "EXP Laner",
+          "playStyle": "Playmaking EXP",
+          "secondRole": "Roamer",
+          "previousTeam": "Monster Vicious",
+          "tier": "S",
+          "stats": {
+            "kills": 15,
+            "deaths": 64,
+            "assists": 90,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "NETS",
+          "role": "Gold Laner",
+          "playStyle": "Safe Lane Carry",
+          "secondRole": "Jungler",
+          "previousTeam": "SMART OMEGA",
+          "tier": "B+",
+          "stats": {
+            "kills": 50,
+            "deaths": 37,
+            "assists": 66,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "REYZAR",
+          "role": "Roamer",
+          "playStyle": "Utility Roamer",
+          "secondRole": "Jungler",
+          "previousTeam": "GEEK FAM ID JR",
+          "tier": "B+",
+          "stats": {
+            "kills": 14,
+            "deaths": 62,
+            "assists": 106,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Deku",
+          "role": "Roamer",
+          "playStyle": null,
+          "secondRole": null,
+          "previousTeam": null,
+          "tier": null,
+          "stats": null
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 4,
+        "losses": 10
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "14 Aug",
+          "time": "17:00",
+          "home": "AC",
+          "away": "BTRM",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "22 Aug",
+          "time": "17:00",
+          "home": "AC",
+          "away": "iG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "23 Aug",
+          "time": "14:30",
+          "home": "TR",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 3",
+          "date": "29 Aug",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 3",
+          "date": "30 Aug",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "AC",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 4",
+          "date": "4 Sep",
+          "time": "17:00",
+          "home": "AC",
+          "away": "FL",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 4",
+          "date": "6 Sep",
+          "time": "17:00",
+          "home": "VMS",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "14:30",
+          "home": "FL",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 5",
+          "date": "13 Sep",
+          "time": "14:30",
+          "home": "BTRM",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 6",
+          "date": "19 Sep",
+          "time": "20:15",
+          "home": "AC",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "9 Oct",
+          "time": "20:15",
+          "home": "AC",
+          "away": "RRQ",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "11 Oct",
+          "time": "17:00",
+          "home": "iG",
+          "away": "AC",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 8",
+          "date": "17 Oct",
+          "time": "17:00",
+          "home": "AC",
+          "away": "TR",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 8",
+          "date": "18 Oct",
+          "time": "14:30",
+          "home": "AC",
+          "away": "VMS",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/ac-esports"
+    },
+    {
+      "slug": "bigetron-my-by-vit",
+      "name": "Bigetron MY by VIT",
+      "tag": "BTRM",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/BTRM-LOGO_MAIN.png",
+      "slogan": "Programmed to Win",
+      "description": "Bigetron MY by VIT is the Malaysian extension of Bigetron Esports, one of Indonesia’s premier esports organisations known for competitive excellence, strategic innovation, and the development of homegrown talent. Backed by a legacy of multi-title success, Bigetron enters MPL MY with a proven structure, experienced coaching systems, and a track record of building world-class players. Bigetron MY by VIT represents the next step in the organisation’s regional evolution, bringing a championship-driven culture into Malaysia while aiming to compete, grow, and embed itself within the local esports community.",
+      "socials": {
+        "facebook": "https://www.facebook.com/KenjiRRQ",
+        "instagram": "https://www.instagram.com/cg.amzziq",
+        "youtube": "https://www.youtube.com/@bigetron_esports",
+        "tiktok": "https://www.tiktok.com/@amzziq"
+      },
+      "staff": [
+        {
+          "name": "Kenji",
+          "role": "Coach"
+        },
+        {
+          "name": "Coach Cody Banks",
+          "role": "Assistant Coach"
+        },
+        {
+          "name": "Somnus",
+          "role": "Analyst"
+        }
+      ],
+      "players": [
+        {
+          "ign": "Chibii",
+          "role": "Jungler",
+          "playStyle": "Objective Jungler",
+          "secondRole": "EXP Laner",
+          "previousTeam": "Team Vamos",
+          "tier": "SS",
+          "stats": {
+            "kills": 122,
+            "deaths": 93,
+            "assists": 115,
+            "matches": 29,
+            "savage": 1,
+            "maniac": 1
+          }
+        },
+        {
+          "ign": "Zieyy",
+          "role": "Mid Laner",
+          "playStyle": "Flex Mid",
+          "secondRole": "Gold Laner",
+          "previousTeam": "Free Agent",
+          "tier": "A",
+          "stats": {
+            "kills": 51,
+            "deaths": 62,
+            "assists": 189,
+            "matches": 29,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Jeymz",
+          "role": "EXP Laner",
+          "playStyle": "Frontline EXP",
+          "secondRole": "Gold Laner",
+          "previousTeam": "OMEGA MPL PH",
+          "tier": "B+",
+          "stats": {
+            "kills": 32,
+            "deaths": 73,
+            "assists": 172,
+            "matches": 29,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "CikuGais",
+          "role": "Gold Laner",
+          "playStyle": "Hypercarry",
+          "secondRole": "Mid Laner",
+          "previousTeam": "CG Esports",
+          "tier": "S",
+          "stats": {
+            "kills": 84,
+            "deaths": 63,
+            "assists": 112,
+            "matches": 26,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "AMZZIQ",
+          "role": "Gold Laner",
+          "playStyle": "Safe Lane Carry",
+          "secondRole": "Jungler",
+          "previousTeam": "CG Esports",
+          "tier": "A",
+          "stats": {
+            "kills": 12,
+            "deaths": 3,
+            "assists": 15,
+            "matches": 3
+          }
+        },
+        {
+          "ign": "GRboy",
+          "role": "Roamer",
+          "playStyle": "Pick-Off Roamer",
+          "secondRole": "Jungler",
+          "previousTeam": "BTR MDL ID",
+          "tier": "B+",
+          "stats": {
+            "kills": 28,
+            "deaths": 90,
+            "assists": 236,
+            "matches": 29,
+            "savage": 0,
+            "maniac": 0
+          }
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 8,
+        "losses": 10
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "14 Aug",
+          "time": "17:00",
+          "home": "AC",
+          "away": "BTRM",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 1",
+          "date": "15 Aug",
+          "time": "14:30",
+          "home": "FL",
+          "away": "BTRM",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 2",
+          "date": "21 Aug",
+          "time": "20:15",
+          "home": "BTRM",
+          "away": "SRG",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "22 Aug",
+          "time": "20:15",
+          "home": "BTRM",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 3",
+          "date": "28 Aug",
+          "time": "17:00",
+          "home": "BTRM",
+          "away": "TR",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 3",
+          "date": "29 Aug",
+          "time": "17:00",
+          "home": "BTRM",
+          "away": "VMS",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 4",
+          "date": "6 Sep",
+          "time": "14:30",
+          "home": "iG",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 5",
+          "date": "11 Sep",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 5",
+          "date": "13 Sep",
+          "time": "14:30",
+          "home": "BTRM",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "13 Sep",
+          "time": "14:30",
+          "home": "BTRM",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "19 Sep",
+          "time": "14:30",
+          "home": "VMS",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 6",
+          "date": "20 Sep",
+          "time": "14:30",
+          "home": "BTRM",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 7",
+          "date": "8 Oct",
+          "time": "17:00",
+          "home": "TR",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 8",
+          "date": "17 Oct",
+          "time": "14:30",
+          "home": "BTRM",
+          "away": "FL",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 8",
+          "date": "18 Oct",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "BTRM",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "28 Oct",
+          "time": "19:00",
+          "home": "iG",
+          "away": "BTRM",
+          "homeScore": 1,
+          "awayScore": 3,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "29 Oct",
+          "time": "19:00",
+          "home": "SRG",
+          "away": "BTRM",
+          "homeScore": 3,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "30 Oct",
+          "time": "15:00",
+          "home": "VMS",
+          "away": "BTRM",
+          "homeScore": 3,
+          "awayScore": 1,
+          "result": "loss"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/bigetron-my-by-vit"
+    },
+    {
+      "slug": "team-flash",
+      "name": "Team Flash",
+      "tag": "FL",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/Team_Flash_white.png",
+      "slogan": "Making Gamers Heroes!",
+      "description": "Team Flash is Southeast Asia’s leading professional esports organisation, renowned for championship-winning teams, innovative player development and a vision that extends beyond the competitive arena. With footprints across Vietnam, Singapore, Malaysia, Cambodia, and the Philippines, Team Flash consistently sets the standard for competitive excellence in the region.",
+      "socials": {
+        "facebook": "https://www.facebook.com/XornML",
+        "instagram": "https://www.instagram.com/vms.xornn/",
+        "tiktok": "https://www.tiktok.com/@xorn.official"
+      },
+      "staff": [
+        {
+          "name": "PABZ",
+          "role": "Coach"
+        },
+        {
+          "name": "Ransei",
+          "role": "Asst Coach"
+        }
+      ],
+      "players": [
+        {
+          "ign": "Garyy",
+          "role": "Jungler",
+          "playStyle": "Tempo Jungler",
+          "secondRole": "Gold Laner",
+          "previousTeam": "RRQ TORA",
+          "tier": "B+",
+          "stats": {
+            "kills": 81,
+            "deaths": 47,
+            "assists": 98,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "UK1R",
+          "role": "Mid Laner",
+          "playStyle": "Control Mage",
+          "secondRole": "Jungler",
+          "previousTeam": "NAVI MPL ID",
+          "tier": "B+",
+          "stats": {
+            "kills": 54,
+            "deaths": 30,
+            "assists": 146,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "3Mar",
+          "role": "EXP Laner",
+          "playStyle": "Playmaking EXP",
+          "secondRole": "Gold Laner",
+          "previousTeam": "TNC",
+          "tier": "A",
+          "stats": {
+            "kills": 32,
+            "deaths": 46,
+            "assists": 120,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Vanix",
+          "role": "Gold Laner",
+          "playStyle": "Safe Lane Carry",
+          "secondRole": "Jungler",
+          "previousTeam": "KINGDOM MPL SG",
+          "tier": "A+",
+          "stats": {
+            "kills": 70,
+            "deaths": 24,
+            "assists": 101,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "XORN",
+          "role": "Roamer",
+          "playStyle": "Disruptor Roamer",
+          "secondRole": "Jungler",
+          "previousTeam": "Team Vamos",
+          "tier": "A+",
+          "stats": {
+            "kills": 15,
+            "deaths": 40,
+            "assists": 173,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Osker",
+          "role": "Roamer",
+          "playStyle": "Utility Roamer",
+          "secondRole": "EXP Laner",
+          "previousTeam": "GMX Kelantan",
+          "tier": "C+",
+          "stats": null
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 6,
+        "losses": 10
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "14 Aug",
+          "time": "20:15",
+          "home": "VMS",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 1",
+          "date": "15 Aug",
+          "time": "14:30",
+          "home": "FL",
+          "away": "BTRM",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "23 Aug",
+          "time": "17:00",
+          "home": "FL",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 3",
+          "date": "29 Aug",
+          "time": "14:30",
+          "home": "FL",
+          "away": "TR",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 3",
+          "date": "30 Aug",
+          "time": "14:30",
+          "home": "iG",
+          "away": "FL",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 4",
+          "date": "4 Sep",
+          "time": "17:00",
+          "home": "AC",
+          "away": "FL",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 4",
+          "date": "5 Sep",
+          "time": "14:30",
+          "home": "FL",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "14:30",
+          "home": "FL",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "14:30",
+          "home": "FL",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "13 Sep",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 6",
+          "date": "18 Sep",
+          "time": "17:00",
+          "home": "TR",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "8 Oct",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "11 Oct",
+          "time": "14:30",
+          "home": "FL",
+          "away": "VMS",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 8",
+          "date": "16 Oct",
+          "time": "17:00",
+          "home": "FL",
+          "away": "iG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 8",
+          "date": "17 Oct",
+          "time": "14:30",
+          "home": "BTRM",
+          "away": "FL",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "28 Oct",
+          "time": "15:00",
+          "home": "VMS",
+          "away": "FL",
+          "homeScore": 3,
+          "awayScore": 1,
+          "result": "loss"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/team-flash"
+    },
+    {
+      "slug": "invictus-gaming",
+      "name": "INVICTUS GAMING",
+      "tag": "iG",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/INVICTUS_GAMING.png",
+      "slogan": "It’s All About Believin’",
+      "description": "Invictus Gaming is one of China’s most iconic esports organisations, internationally recognised for its championship pedigree and long-standing presence on the global stage. Founded in 2011, Invictus Gaming is the only club in history to have won world titles across two different premier esports, cementing its status as a trailblazer in competitive gaming. Now, Invictus Gaming expands into MPL MY ecosystem with a dedicated division, carrying forward its “It’s All About Believin’” spirit. With a focus on building a strong competitive system and distinct team culture, Invictus Gaming now looks to write its next chapter in MPL MY while continuing to be a benchmark for professionalism and excellence in esports.",
+      "socials": {
+        "facebook": "https://www.facebook.com/share/1EmWJ9hK9S/",
+        "instagram": "https://www.instagram.com/_rezza__?igsh=MWpmYXZkcmM4d3JlMQ==",
+        "youtube": "https://www.youtube.com/@iG_invictusgaming",
+        "tiktok": "https://www.tiktok.com/@_rezza_____"
+      },
+      "staff": [
+        {
+          "name": "COACH BAM",
+          "role": "Coach"
+        },
+        {
+          "name": "Coach Jes",
+          "role": "Assistant Coach"
+        }
+      ],
+      "players": [
+        {
+          "ign": "Lunnn",
+          "role": "Jungler",
+          "playStyle": "Objective Jungler",
+          "secondRole": "Mid Laner",
+          "previousTeam": "Team Liquid ID",
+          "tier": "B",
+          "stats": {
+            "kills": 63,
+            "deaths": 33,
+            "assists": 103,
+            "matches": 18,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Treacky",
+          "role": "Mid Laner",
+          "playStyle": "Control Mage",
+          "secondRole": "Gold Laner",
+          "previousTeam": "Evos ID",
+          "tier": "C+",
+          "stats": {
+            "kills": 43,
+            "deaths": 40,
+            "assists": 125,
+            "matches": 18,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "YE3",
+          "role": "EXP Laner",
+          "playStyle": "Damage EXP",
+          "secondRole": "Roamer",
+          "previousTeam": "Geek Fam ID",
+          "tier": "B",
+          "stats": {
+            "kills": 36,
+            "deaths": 46,
+            "assists": 62,
+            "matches": 18,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "REZZA",
+          "role": "EXP Laner",
+          "playStyle": "Utility EXP",
+          "secondRole": "Jungler",
+          "previousTeam": "HomeBois",
+          "tier": "B+",
+          "stats": null
+        },
+        {
+          "ign": "Rokji",
+          "role": "Gold Laner",
+          "playStyle": "Tempo Carry",
+          "secondRole": "Jungler",
+          "previousTeam": "RRQ TORA",
+          "tier": "B",
+          "stats": {
+            "kills": 48,
+            "deaths": 25,
+            "assists": 89,
+            "matches": 18,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "ATANNN",
+          "role": "Roamer",
+          "playStyle": "Disruptor Roamer",
+          "secondRole": "EXP Laner",
+          "previousTeam": "JP Niners",
+          "tier": "B",
+          "stats": {
+            "kills": 13,
+            "deaths": 40,
+            "assists": 148,
+            "matches": 18,
+            "savage": 0,
+            "maniac": 0
+          }
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 8,
+        "losses": 8
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "15 Aug",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 1",
+          "date": "16 Aug",
+          "time": "14:30",
+          "home": "iG",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 2",
+          "date": "21 Aug",
+          "time": "17:00",
+          "home": "iG",
+          "away": "VMS",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 2",
+          "date": "22 Aug",
+          "time": "17:00",
+          "home": "AC",
+          "away": "iG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 3",
+          "date": "30 Aug",
+          "time": "14:30",
+          "home": "iG",
+          "away": "FL",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 4",
+          "date": "5 Sep",
+          "time": "17:00",
+          "home": "TR",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 4",
+          "date": "6 Sep",
+          "time": "14:30",
+          "home": "iG",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "11 Sep",
+          "time": "17:00",
+          "home": "iG",
+          "away": "TR",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "11 Sep",
+          "time": "17:00",
+          "home": "iG",
+          "away": "TR",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "19 Sep",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "iG",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "20 Sep",
+          "time": "14:30",
+          "home": "BTRM",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "9 Oct",
+          "time": "17:00",
+          "home": "VMS",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "11 Oct",
+          "time": "17:00",
+          "home": "iG",
+          "away": "AC",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 8",
+          "date": "16 Oct",
+          "time": "17:00",
+          "home": "FL",
+          "away": "iG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 8",
+          "date": "17 Oct",
+          "time": "20:15",
+          "home": "iG",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "28 Oct",
+          "time": "19:00",
+          "home": "iG",
+          "away": "BTRM",
+          "homeScore": 1,
+          "awayScore": 3,
+          "result": "loss"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/invictus-gaming"
+    },
+    {
+      "slug": "rrq-tora",
+      "name": "RRQ TORA",
+      "tag": "RRQ",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/RRQ_LOGO_MAIN.png",
+      "slogan": "VIVA RRQ",
+      "description": "Rex Regum Qeon is a Southeast Asian esports organisation built on a decade-long commitment to competitive excellence, professionalism, and sustainable growth. Founded in 2013, RRQ has grown from a single lineup into a multi-division team competing at the highest level across multiple titles and regions, developing generations of elite players along the way. Defined by discipline, teamwork, and resilience through both victories and setbacks, Rex Regum Qeon focuses on building a lasting legacy that inspires fans, empowers talent, and strengthens the wider esports ecosystem.",
+      "socials": {
+        "facebook": "https://www.facebook.com/share/1AkWLargCq/?mibextid=wwXIfr",
+        "instagram": "https://www.instagram.com/tdk.loleal?igsh=aGR1NGdqZTZzeWJq&utm_source=qr",
+        "youtube": "https://www.youtube.com/channel/UCDjH-8c3WJs0HZTH2_LwYrQ/featured",
+        "tiktok": "https://www.tiktok.com/@lolealll?_r=1&_t=ZS-946trY6WGay"
+      },
+      "staff": [
+        {
+          "name": "Sasa",
+          "role": "Coach"
+        },
+        {
+          "name": "Haru",
+          "role": "Assistant Coach"
+        },
+        {
+          "name": "Subway",
+          "role": "Analyst"
+        }
+      ],
+      "players": [
+        {
+          "ign": "SUPERKENN",
+          "role": "Jungler",
+          "playStyle": "Flex Jungler",
+          "secondRole": "Mid Laner",
+          "previousTeam": "RRQ Hoshi",
+          "tier": "A",
+          "stats": {
+            "kills": 74,
+            "deaths": 49,
+            "assists": 66,
+            "matches": 22,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "AJ",
+          "role": "Mid Laner",
+          "playStyle": "Flex Mid",
+          "secondRole": "Jungler",
+          "previousTeam": "CG (Free Agent)",
+          "tier": "B",
+          "stats": null
+        },
+        {
+          "ign": "Yehezkiel",
+          "role": "Mid Laner",
+          "playStyle": "Scaling Mage",
+          "secondRole": "Jungler",
+          "previousTeam": "RRQ Hoshi",
+          "tier": "B+",
+          "stats": {
+            "kills": 28,
+            "deaths": 40,
+            "assists": 113,
+            "matches": 22,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "SMOOTH",
+          "role": "EXP Laner",
+          "playStyle": "Utility EXP",
+          "secondRole": "Roamer",
+          "previousTeam": "Free Agent",
+          "tier": "A+",
+          "stats": {
+            "kills": 15,
+            "deaths": 25,
+            "assists": 50,
+            "matches": 10
+          }
+        },
+        {
+          "ign": "Loleal",
+          "role": "Gold Laner",
+          "playStyle": "Hard Lane Carry",
+          "secondRole": "EXP Laner",
+          "previousTeam": "TEAM REY",
+          "tier": "B+",
+          "stats": {
+            "kills": 45,
+            "deaths": 40,
+            "assists": 70,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "IZZSHIKI",
+          "role": "Gold Laner",
+          "playStyle": "Tempo Carry",
+          "secondRole": "Jungler",
+          "previousTeam": "Pixel Esports",
+          "tier": "C+",
+          "stats": {
+            "kills": 0,
+            "deaths": 5,
+            "assists": 2,
+            "matches": 2,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Jin Zhao",
+          "role": "Roam",
+          "playStyle": null,
+          "secondRole": null,
+          "previousTeam": null,
+          "tier": "B",
+          "stats": {
+            "kills": 13,
+            "deaths": 38,
+            "assists": 103,
+            "matches": 16
+          }
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 3,
+        "losses": 11
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "15 Aug",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "TR",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 1",
+          "date": "16 Aug",
+          "time": "14:30",
+          "home": "iG",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "22 Aug",
+          "time": "20:15",
+          "home": "BTRM",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 3",
+          "date": "28 Aug",
+          "time": "20:15",
+          "home": "VMS",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 3",
+          "date": "30 Aug",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "AC",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 4",
+          "date": "4 Sep",
+          "time": "20:15",
+          "home": "RRQ",
+          "away": "SRG",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 4",
+          "date": "5 Sep",
+          "time": "14:30",
+          "home": "FL",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 5",
+          "date": "13 Sep",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "18 Sep",
+          "time": "20:15",
+          "home": "RRQ",
+          "away": "VMS",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 6",
+          "date": "19 Sep",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "iG",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "9 Oct",
+          "time": "20:15",
+          "home": "AC",
+          "away": "RRQ",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 7",
+          "date": "11 Oct",
+          "time": "20:15",
+          "home": "TR",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 8",
+          "date": "18 Oct",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "BTRM",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/rrq-tora"
+    },
+    {
+      "slug": "selangor-red-giants",
+      "name": "Selangor Red Giants",
+      "tag": "SRG",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/SRG-LOGO-MAIN.png?updatedAt=1786701560153",
+      "slogan": "Merah Kuning Lambang Kebanggaan.",
+      "description": "Selangor Red Giants is one of the leading esports organisation, born from the sporting heritage of Selangor FC and elevated into a modern esports powerhouse. Known for their system-first philosophy, champion mentality, and ruthless consistency, Selangor Red Giants have transformed disciplined structure into tangible glory through a dominant domestic four-peat (MPL MY) and a historic MSC 2024 world title. Today, Selangor Red Giants stands as a global benchmark for how a football-rooted organisation can turn local heroes into world-class legends, uniting generations of fans under one winning identity.",
+      "socials": {
+        "facebook": "https://www.facebook.com/qayyum.ariffin.9",
+        "instagram": "https://www.instagram.com/srg.yums/",
+        "youtube": "https://www.youtube.com/@SelangorRedGiants",
+        "tiktok": "https://www.tiktok.com/@yumskie8?lang=en"
+      },
+      "staff": [
+        {
+          "name": "Coach Arcadia",
+          "role": "Coach"
+        },
+        {
+          "name": "Ozoraveki",
+          "role": "Assistant Coach"
+        },
+        {
+          "name": "Winter",
+          "role": "Analyst"
+        }
+      ],
+      "players": [
+        {
+          "ign": "Sekysss",
+          "role": "Jungler",
+          "playStyle": "Flex Jungler",
+          "secondRole": "Gold Laner",
+          "previousTeam": "Selangor Red Giants",
+          "tier": "S",
+          "stats": {
+            "kills": 113,
+            "deaths": 43,
+            "assists": 123,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 1
+          }
+        },
+        {
+          "ign": "Unii",
+          "role": "Jungler",
+          "playStyle": "Tempo Jungler",
+          "secondRole": "EXP Laner",
+          "previousTeam": "Monster Vicious",
+          "tier": "A+",
+          "stats": null
+        },
+        {
+          "ign": "Stormie",
+          "role": "Mid Laner",
+          "playStyle": "Scaling Mage",
+          "secondRole": "Roamer",
+          "previousTeam": "Selangor Red Giants",
+          "tier": "SS",
+          "stats": {
+            "kills": 60,
+            "deaths": 29,
+            "assists": 186,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "kramM",
+          "role": "EXP Laner",
+          "playStyle": "Frontline EXP",
+          "secondRole": "Mid Laner",
+          "previousTeam": "Selangor Red Giants",
+          "tier": "SS",
+          "stats": {
+            "kills": 35,
+            "deaths": 39,
+            "assists": 162,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Innocent",
+          "role": "Gold Laner",
+          "playStyle": "Tempo Carry",
+          "secondRole": "EXP Laner",
+          "previousTeam": "Selangor Red Giants",
+          "tier": "SS",
+          "stats": {
+            "kills": 76,
+            "deaths": 24,
+            "assists": 112,
+            "matches": 21,
+            "savage": 1,
+            "maniac": 1
+          }
+        },
+        {
+          "ign": "YumS",
+          "role": "Roamer",
+          "playStyle": "Playmaking Roamer",
+          "secondRole": "Jungler",
+          "previousTeam": "Selangor Red Giants",
+          "tier": "SS",
+          "stats": {
+            "kills": 32,
+            "deaths": 56,
+            "assists": 196,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 0
+          }
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 15,
+        "losses": 3
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "15 Aug",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 1",
+          "date": "16 Aug",
+          "time": "17:00",
+          "home": "TR",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 2",
+          "date": "21 Aug",
+          "time": "20:15",
+          "home": "BTRM",
+          "away": "SRG",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 2",
+          "date": "23 Aug",
+          "time": "17:00",
+          "home": "FL",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 3",
+          "date": "29 Aug",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 4",
+          "date": "4 Sep",
+          "time": "20:15",
+          "home": "RRQ",
+          "away": "SRG",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 4",
+          "date": "5 Sep",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "VMS",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "11 Sep",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "19 Sep",
+          "time": "20:15",
+          "home": "AC",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "20 Sep",
+          "time": "17:00",
+          "home": "SRG",
+          "away": "TR",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 7",
+          "date": "8 Oct",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 8",
+          "date": "16 Oct",
+          "time": "20:15",
+          "home": "VMS",
+          "away": "SRG",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 8",
+          "date": "17 Oct",
+          "time": "20:15",
+          "home": "iG",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "29 Oct",
+          "time": "19:00",
+          "home": "SRG",
+          "away": "BTRM",
+          "homeScore": 3,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "30 Oct",
+          "time": "19:00",
+          "home": "TR",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 3,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "1 Nov",
+          "time": "17:30",
+          "home": "SRG",
+          "away": "TR",
+          "homeScore": 4,
+          "awayScore": 3,
+          "result": "win"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/selangor-red-giants"
+    },
+    {
+      "slug": "team-rey",
+      "name": "TEAM REY",
+      "tag": "TR",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/team-rey.png?updatedAt=1786701560042",
+      "slogan": "Bangkit Bersama. Fight as Rey!",
+      "description": "Team Rey is an esports organisation built around one clear idea: esports can be a proper growth pathway, not just a short-term spotlight. Emerging from grassroots tournaments and expanding into youth and university initiatives, Team Rey places education, structure, and character-building at the core of its system. By treating players as long-term projects rather than quick results, Team Rey aims to shape future champions who carry both skill and professionalism. In a scene entering a new era, Team Rey stands for unity, discipline, and a more sustainable future for Malaysian Esports.",
+      "socials": {
+        "facebook": "https://www.facebook.com/abdul.azim.39589",
+        "instagram": "https://www.instagram.com/tr.novaxcobar",
+        "youtube": "https://www.youtube.com/@TeamReyEsports",
+        "tiktok": "https://www.tiktok.com/@tr.novaxcobar"
+      },
+      "staff": [
+        {
+          "name": "SaintDeLucaz",
+          "role": "Coach"
+        },
+        {
+          "name": "XinHan",
+          "role": "Assistant Coach"
+        },
+        {
+          "name": "JIFDEGaming",
+          "role": "Analyst"
+        }
+      ],
+      "players": [
+        {
+          "ign": "Dolynn",
+          "role": "Jungler",
+          "playStyle": "Objective Jungler",
+          "secondRole": "Gold Laner",
+          "previousTeam": "BTR ID",
+          "tier": "B+",
+          "stats": {
+            "kills": 95,
+            "deaths": 45,
+            "assists": 58,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Kyym",
+          "role": "Mid Laner",
+          "playStyle": "Burst Mage",
+          "secondRole": "Roamer",
+          "previousTeam": "RRQ TORA",
+          "tier": "B",
+          "stats": {
+            "kills": 27,
+            "deaths": 38,
+            "assists": 140,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "SEPAT",
+          "role": "EXP Laner",
+          "playStyle": "Utility EXP",
+          "secondRole": "Roamer",
+          "previousTeam": "Free Agent",
+          "tier": "B+",
+          "stats": {
+            "kills": 12,
+            "deaths": 36,
+            "assists": 68,
+            "matches": 11
+          }
+        },
+        {
+          "ign": "JWen",
+          "role": "EXP Laner",
+          "playStyle": "Utility EXP",
+          "secondRole": "Jungler",
+          "previousTeam": "GMXK",
+          "tier": "C+",
+          "stats": {
+            "kills": 2,
+            "deaths": 0,
+            "assists": 6,
+            "matches": 1,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "NovaXcobar",
+          "role": "Roamer",
+          "playStyle": "Tank Roamer",
+          "secondRole": "Gold Laner",
+          "previousTeam": "Invictus Gaming",
+          "tier": "A",
+          "stats": {
+            "kills": 18,
+            "deaths": 54,
+            "assists": 155,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Cliveee",
+          "role": "Gold Laner",
+          "playStyle": "Safe Lane Carry",
+          "secondRole": "EXP Laner",
+          "previousTeam": "BTR ID",
+          "tier": "A",
+          "stats": {
+            "kills": 57,
+            "deaths": 17,
+            "assists": 86,
+            "matches": 20,
+            "savage": 0,
+            "maniac": 0
+          }
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 12,
+        "losses": 6
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "15 Aug",
+          "time": "17:00",
+          "home": "RRQ",
+          "away": "TR",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 1",
+          "date": "16 Aug",
+          "time": "17:00",
+          "home": "TR",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "22 Aug",
+          "time": "14:30",
+          "home": "TR",
+          "away": "VMS",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "23 Aug",
+          "time": "14:30",
+          "home": "TR",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 3",
+          "date": "28 Aug",
+          "time": "17:00",
+          "home": "BTRM",
+          "away": "TR",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 3",
+          "date": "29 Aug",
+          "time": "14:30",
+          "home": "FL",
+          "away": "TR",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 4",
+          "date": "5 Sep",
+          "time": "17:00",
+          "home": "TR",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "11 Sep",
+          "time": "17:00",
+          "home": "iG",
+          "away": "TR",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "17:00",
+          "home": "VMS",
+          "away": "TR",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "18 Sep",
+          "time": "17:00",
+          "home": "TR",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "20 Sep",
+          "time": "17:00",
+          "home": "SRG",
+          "away": "TR",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 7",
+          "date": "8 Oct",
+          "time": "17:00",
+          "home": "TR",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 7",
+          "date": "11 Oct",
+          "time": "20:15",
+          "home": "TR",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 8",
+          "date": "17 Oct",
+          "time": "17:00",
+          "home": "AC",
+          "away": "TR",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "29 Oct",
+          "time": "15:00",
+          "home": "TR",
+          "away": "VMS",
+          "homeScore": 3,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "30 Oct",
+          "time": "19:00",
+          "home": "TR",
+          "away": "SRG",
+          "homeScore": 0,
+          "awayScore": 3,
+          "result": "loss"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "31 Oct",
+          "time": "17:30",
+          "home": "VMS",
+          "away": "TR",
+          "homeScore": 2,
+          "awayScore": 4,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "1 Nov",
+          "time": "17:30",
+          "home": "SRG",
+          "away": "TR",
+          "homeScore": 4,
+          "awayScore": 3,
+          "result": "loss"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/team-rey"
+    },
+    {
+      "slug": "team-vamos",
+      "name": "TEAM VAMOS",
+      "tag": "VMS",
+      "logoUrl": "https://ik.imagekit.io/nloe8dhf7w/mplmy/s18/teams/Latest-Team-Vamos-Logo.png?updatedAt=1786701560107",
+      "slogan": "#HalaVamos !",
+      "description": "Team Vamos is an esports organisation built on competitiveness, discipline, and long-term development within the MPL MY ecosystem. Growing steadily from their early years in the domestic scene, Team Vamos have earned their place among MPL MY’s top competitors, with performances that reflect persistence rather than overnight success. With experience on both the national and international stage, Team Vamos represents a project focused on progression, structure, and growth, as they continue shaping their identity.",
+      "socials": {
+        "facebook": "https://www.facebook.com/officialteamvamos",
+        "instagram": "https://www.instagram.com/unt.sizkaa?igsh=MXNqdzdndXB2ZnBnNQ==",
+        "youtube": "https://www.youtube.com/@officialteamvamos",
+        "tiktok": "https://www.tiktok.com/@aqifzqeef"
+      },
+      "staff": [
+        {
+          "name": "VALDO",
+          "role": "Coach"
+        },
+        {
+          "name": "P4KBET",
+          "role": "Assistant Coach"
+        },
+        {
+          "name": "Pak Atan",
+          "role": "Analyst"
+        }
+      ],
+      "players": [
+        {
+          "ign": "ERROR 404",
+          "role": "Jungler",
+          "playStyle": "Tempo Jungler",
+          "secondRole": "Mid Laner",
+          "previousTeam": "Team Vamos",
+          "tier": "A",
+          "stats": {
+            "kills": 76,
+            "deaths": 40,
+            "assists": 75,
+            "matches": 18,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "EYYMAL",
+          "role": "Jungler",
+          "playStyle": "Tempo Jungler",
+          "secondRole": "EXP Laner",
+          "previousTeam": "AC ESPORTS",
+          "tier": "B",
+          "stats": {
+            "kills": 16,
+            "deaths": 5,
+            "assists": 7,
+            "matches": 3
+          }
+        },
+        {
+          "ign": "CLAWKUN",
+          "role": "Mid Laner",
+          "playStyle": "Roaming Mid",
+          "secondRole": "Jungler",
+          "previousTeam": "Team Vamos",
+          "tier": "S",
+          "stats": {
+            "kills": 34,
+            "deaths": 18,
+            "assists": 162,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Sizkaa",
+          "role": "EXP Laner",
+          "playStyle": null,
+          "secondRole": "Gold Laner",
+          "previousTeam": "TEAM REY",
+          "tier": "B+",
+          "stats": {
+            "kills": 20,
+            "deaths": 62,
+            "assists": 114,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "Natco",
+          "role": "Gold Laner",
+          "playStyle": "Teamfight Carry",
+          "secondRole": "EXP Laner",
+          "previousTeam": "Team Vamos",
+          "tier": "B",
+          "stats": {
+            "kills": 81,
+            "deaths": 32,
+            "assists": 89,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 0
+          }
+        },
+        {
+          "ign": "ZQEEF",
+          "role": "Roamer",
+          "playStyle": "Utility Roamer",
+          "secondRole": "Jungler",
+          "previousTeam": "TEAM VAMOS",
+          "tier": "S",
+          "stats": {
+            "kills": 15,
+            "deaths": 54,
+            "assists": 168,
+            "matches": 21,
+            "savage": 0,
+            "maniac": 0
+          }
+        }
+      ],
+      "season": 18,
+      "record": {
+        "wins": 12,
+        "losses": 6
+      },
+      "matches": [
+        {
+          "stage": "Week 1",
+          "date": "14 Aug",
+          "time": "20:15",
+          "home": "VMS",
+          "away": "FL",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 2",
+          "date": "21 Aug",
+          "time": "17:00",
+          "home": "iG",
+          "away": "VMS",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 2",
+          "date": "22 Aug",
+          "time": "14:30",
+          "home": "TR",
+          "away": "VMS",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 3",
+          "date": "28 Aug",
+          "time": "20:15",
+          "home": "VMS",
+          "away": "RRQ",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 3",
+          "date": "29 Aug",
+          "time": "17:00",
+          "home": "BTRM",
+          "away": "VMS",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 4",
+          "date": "5 Sep",
+          "time": "20:15",
+          "home": "SRG",
+          "away": "VMS",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 4",
+          "date": "6 Sep",
+          "time": "17:00",
+          "home": "VMS",
+          "away": "AC",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 5",
+          "date": "12 Sep",
+          "time": "17:00",
+          "home": "VMS",
+          "away": "TR",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "loss"
+        },
+        {
+          "stage": "Week 6",
+          "date": "18 Sep",
+          "time": "20:15",
+          "home": "RRQ",
+          "away": "VMS",
+          "homeScore": 1,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 6",
+          "date": "19 Sep",
+          "time": "14:30",
+          "home": "VMS",
+          "away": "BTRM",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 7",
+          "date": "9 Oct",
+          "time": "17:00",
+          "home": "VMS",
+          "away": "iG",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Week 7",
+          "date": "11 Oct",
+          "time": "14:30",
+          "home": "FL",
+          "away": "VMS",
+          "homeScore": 0,
+          "awayScore": 2,
+          "result": "win"
+        },
+        {
+          "stage": "Week 8",
+          "date": "16 Oct",
+          "time": "20:15",
+          "home": "VMS",
+          "away": "SRG",
+          "homeScore": 2,
+          "awayScore": 0,
+          "result": "win"
+        },
+        {
+          "stage": "Week 8",
+          "date": "18 Oct",
+          "time": "14:30",
+          "home": "AC",
+          "away": "VMS",
+          "homeScore": 2,
+          "awayScore": 1,
+          "result": "loss"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "28 Oct",
+          "time": "15:00",
+          "home": "VMS",
+          "away": "FL",
+          "homeScore": 3,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "29 Oct",
+          "time": "15:00",
+          "home": "TR",
+          "away": "VMS",
+          "homeScore": 3,
+          "awayScore": 0,
+          "result": "loss"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "30 Oct",
+          "time": "15:00",
+          "home": "VMS",
+          "away": "BTRM",
+          "homeScore": 3,
+          "awayScore": 1,
+          "result": "win"
+        },
+        {
+          "stage": "Playoffs",
+          "date": "31 Oct",
+          "time": "17:30",
+          "home": "VMS",
+          "away": "TR",
+          "homeScore": 2,
+          "awayScore": 4,
+          "result": "loss"
+        }
+      ],
+      "sourceUrl": "https://my.mpl.mobilelegends.com/team/team-vamos"
+    }
+  ]
+}

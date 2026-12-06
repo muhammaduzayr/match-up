@@ -27,7 +27,7 @@ type NewsItem = {
   source?: string;
   createdBy?: string;
   createdByRole?: string;
-  type?: string; // "tournament" | "tierlist" | "test"
+  type?: string; // "tournament" | "news" | "tierlist" | "test"
   tiers?: { [tier: string]: string[] } | null;
 };
 

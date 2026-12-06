@@ -47,3 +47,6 @@ server/serviceAccountKey.json
 
 # screenshot server request log
 server/requests.log
+
+# MPL MY org import: generated passwords
+tools/mpl-my-teams/org-logins*.json

@@ -47,51 +47,67 @@ function cleanText(str = "") {
   return str.replace(/\s+/g, " ").trim();
 }
 
-// How many news items one run adds at most, and how far back it looks
+// How many news items one run adds at most
 const MAX_NEWS_ITEMS = 15;
-const NEWS_WINDOW = "7d";
-// Auto-posted news older than this is removed, so the feed stays current
-const NEWS_KEEP_DAYS = 30;
+// Only articles published in the last NEWS_MAX_AGE_DAYS are added, and
+// auto-posted news older than that is removed, so the feed is always recent
+const NEWS_MAX_AGE_DAYS = 7;
+const NEWS_KEEP_DAYS = NEWS_MAX_AGE_DAYS;
+
+// ---- Sources ----
+// Only gaming / esports sites that cover MLBB regularly (checked 2026-12-06
+// by counting their MLBB articles over 30 days). General news sites, stats
+// pages, video and SEO filler sites are left out.
+//
+// 1) Sites whose own RSS search feed works: exact dates and direct links
+const DIRECT_FEEDS = [
+  { name: "GamingonPhone", url: "https://gamingonphone.com/?s=mobile+legends&feed=rss2" },
+  { name: "Hotspawn", url: "https://www.hotspawn.com/?s=mlbb&feed=rss2" },
+];
+// 2) Sites that block scripts (Cloudflare) but appear in Google News: only
+//    Google News results whose publisher is on this list are kept
+const TRUSTED_PUBLISHERS = [
+  "Esports.gg",
+  "ONE Esports",
+  "TalkEsport",
+  "Dexerto",
+  "Dot Esports",
+  "Moonton",
+  "GamingonPhone",
+  "Hotspawn",
+  "Pocket Gamer",
+  "The Loadout",
+  "EGamersWorld",
+  "Sportskeeda",
+];
+const GOOGLE_NEWS_EDITIONS = [
+  "hl=en-MY&gl=MY&ceid=MY:en",
+  "hl=en-PH&gl=PH&ceid=PH:en",
+  "hl=en-US&gl=US&ceid=US:en",
+];
 
 // Title must be about MLBB ("MPL" alone also matches Medibank, cricket, airports)
 const MLBB_TITLE =
-  /\b(mobile legends|mlbb|mpl (id|ph|my|sg|kh|mena|indonesia|philippines|malaysia|singapore|cambodia)|msc|mwi)\b/i;
+  /\b(mobile legends|mlbb|mpl (id|ph|my|sg|kh|mena|indonesia|philippines|malaysia|singapore|cambodia)|msc|mwi|mct|moonton)\b/i;
 
 const TOURNAMENT_TITLE =
-  /\b(mpl|msc|mwi|m[1-9]|world championship|esports world cup|ewc|playoffs?|regular season|wildcard|grand final|finals?|group stage|tournament|season \d+)\b/i;
+  /\b(mpl|msc|mwi|mct|m[1-9]|world championship|championship tour|esports world cup|ewc|playoffs?|regular season|wildcard|grand final|finals?|group stage|tournament|season \d+)\b/i;
 
 const HARD_EXCLUDE_GENERIC =
   /\b(code|codes|redeem|how to|guide|build|mechanics|change your name|hide history|emotes?|tier list|free accounts?|photos|wallpapers?|live score)\b/i;
 
-// Publishers that are stat pages, video or SEO filler, not news articles
-const BLOCKED_SOURCES = /^(youtube|esports charts|vcgamers|gosugamers|tradingview)$/i;
+const normTitle = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-// ---------------------------------------------------------------------
-// 2. Google News RSS – latest MLBB news (tournaments, events, updates)
-// (ONE Esports, Dot Esports, esports.gg and Reddit all sit behind a
-// Cloudflare bot check and return 403 to scripts, so Google News is the
-// aggregator that still reaches them)
-// ---------------------------------------------------------------------
-async function fetchTournamentNews() {
-  const q = '"Mobile Legends" OR MLBB OR "MPL ID" OR "MPL PH" OR "MPL MY"';
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
-    q
-  )}+when:${NEWS_WINDOW}&hl=en-MY&gl=MY&ceid=MY:en`;
-  console.log("[sync] fetching latest MLBB news from Google News RSS");
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(
-      `Failed to fetch Google News RSS: ${res.status} ${res.statusText}`
-    );
-  }
-
+async function readRss(url, fixedSource) {
+  const res = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; match-up-news-sync)" },
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   const $ = cheerio.load(await res.text(), { xmlMode: true });
-  const candidates = [];
-
+  const out = [];
   $("item").each((_, el) => {
     const $it = $(el);
-    const source = cleanText($it.find("source").text());
+    const source = fixedSource || cleanText($it.find("source").text());
     let title = cleanText($it.find("title").text());
     // Google appends " - Publisher" to titles
     if (source && title.endsWith(` - ${source}`)) {
@@ -99,25 +115,70 @@ async function fetchTournamentNews() {
     }
     const link = cleanText($it.find("link").text());
     const published = Date.parse($it.find("pubDate").text());
-    if (!title || !link || !Number.isFinite(published)) return;
-
-    if (BLOCKED_SOURCES.test(source)) return;
-    if (!MLBB_TITLE.test(title)) return;
-    if (HARD_EXCLUDE_GENERIC.test(title)) return;
-
-    candidates.push({ title, source, link, published });
+    if (title && link && Number.isFinite(published)) {
+      out.push({ title, source, link, published });
+    }
   });
+  return out;
+}
 
-  // Google returns results by relevance, not date: newest first
+// ---------------------------------------------------------------------
+// 2. Latest MLBB news from the trusted sources above
+// ---------------------------------------------------------------------
+async function fetchTournamentNews() {
+  console.log("[sync] fetching latest MLBB news from trusted sources");
+  const cutoff = Date.now() - NEWS_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+  const trusted = new Set(TRUSTED_PUBLISHERS.map((p) => p.toLowerCase()));
+
+  // direct feeds first, so their direct links win over Google's redirect links
+  const fetches = [
+    ...DIRECT_FEEDS.map((f) => ({ label: f.name, run: () => readRss(f.url, f.name) })),
+    ...GOOGLE_NEWS_EDITIONS.map((ed) => ({
+      label: `Google News (${ed.match(/gl=(\w+)/)[1]})`,
+      run: async () =>
+        (
+          await readRss(
+            `https://news.google.com/rss/search?q=${encodeURIComponent(
+              '"Mobile Legends" OR MLBB'
+            )}+when:${NEWS_MAX_AGE_DAYS}d&${ed}`
+          )
+        ).filter((i) => trusted.has(i.source.toLowerCase())),
+    })),
+  ];
+
+  const results = await Promise.all(
+    fetches.map((f) =>
+      f.run().then(
+        (items) => {
+          console.log(`[sync]   ${f.label}: ${items.length} items`);
+          return items;
+        },
+        (err) => {
+          // one source failing must not stop the others
+          console.error(`[sync]   ${f.label} failed: ${err.message}`);
+          return [];
+        }
+      )
+    )
+  );
+  if (results.every((r) => r.length === 0)) {
+    throw new Error("no news source returned anything");
+  }
+
+  const seen = new Set();
+  const candidates = [];
+  for (const c of results.flat()) {
+    if (c.published < cutoff) continue;
+    if (!MLBB_TITLE.test(c.title) || HARD_EXCLUDE_GENERIC.test(c.title)) continue;
+    const key = normTitle(c.title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push(c);
+  }
   candidates.sort((a, b) => b.published - a.published);
 
   const items = [];
-  for (const c of candidates) {
-    if (items.length >= MAX_NEWS_ITEMS) break;
-    const key = c.title.toLowerCase();
-    if (items.some((it) => it.url === c.link || it.title.toLowerCase() === key)) {
-      continue;
-    }
+  for (const c of candidates.slice(0, MAX_NEWS_ITEMS)) {
     const isTournament = TOURNAMENT_TITLE.test(c.title);
     items.push({
       title: c.title,
@@ -126,7 +187,7 @@ async function fetchTournamentNews() {
         : `MLBB news from ${c.source || "the web"}. Open the article for the full story.`,
       url: c.link,
       createdAt: c.published,
-      source: c.source || "Google News",
+      source: c.source,
       type: isTournament ? "tournament" : "news",
     });
   }
@@ -239,7 +300,7 @@ async function fetchMlbbGgTierList() {
 // 4. Merge + dedupe + push to RTDB (news + mlbb.gg tier list)
 // ---------------------------------------------------------------------
 async function syncNews() {
-  console.log("[sync] starting MLBB news sync (Google News + mlbb.gg)…");
+  console.log("[sync] starting MLBB news sync (trusted news sites + mlbb.gg tier list)…");
 
   const [newsItems, tierItems] = await Promise.all([
     fetchTournamentNews().catch((err) => {
@@ -268,29 +329,34 @@ async function syncNews() {
   // - news this sync posted that is older than NEWS_KEEP_DAYS (only when this
   //   run found fresh news, so a failed fetch never empties the feed).
   //   News an admin posted by hand is never touched.
+  //   Auto-posted news from a publisher no longer on the trusted list goes too.
   const cutoff = Date.now() - NEWS_KEEP_DAYS * 24 * 60 * 60 * 1000;
+  const trusted = new Set(TRUSTED_PUBLISHERS.map((p) => p.toLowerCase()));
   const cleanup = {};
   let stale = 0;
+  let untrusted = 0;
   for (const [key, v] of Object.entries(existing || {})) {
     if (v?.type === "test" || v?.source === "debug") cleanup[key] = null;
     if (tierItems.length && v?.type === "tierlist" && key !== TIERLIST_KEY) {
       cleanup[key] = null;
     }
-    if (
+    const autoNews =
       newsItems.length &&
       v?.createdBy === "system-auto" &&
       v?.type !== "tierlist" &&
-      !(key in cleanup) &&
-      (Number(v?.createdAt) || 0) < cutoff
-    ) {
+      !(key in cleanup);
+    if (autoNews && (Number(v?.createdAt) || 0) < cutoff) {
       cleanup[key] = null;
       stale++;
+    } else if (autoNews && !trusted.has(String(v?.source || "").toLowerCase())) {
+      cleanup[key] = null;
+      untrusted++;
     }
   }
   if (Object.keys(cleanup).length) {
     await updatesRef.update(cleanup);
     console.log(
-      `[sync] removed ${Object.keys(cleanup).length} old items (${stale} news older than ${NEWS_KEEP_DAYS} days)`
+      `[sync] removed ${Object.keys(cleanup).length} old items (${stale} news older than ${NEWS_KEEP_DAYS} days, ${untrusted} from publishers not on the list)`
     );
   }
 

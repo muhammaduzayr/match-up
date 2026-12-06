@@ -1,6 +1,6 @@
 # Match-Up project notes
 
-Last updated: 2026-11-29
+Last updated: 2026-12-06
 
 ## Setup
 - Expo SDK 58, React Native 0.88. Needs Node 22.13+ or 24.3+. This PC has Node 26.13.1 (updated 2026-11-28).
@@ -123,24 +123,29 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 - Post images and photos are still stored inside the database.
 
 ## To do by hand
-- [ ] Publish the newest `database.rules.json`, then approve your existing organisations on the Admin screen (they all show as pending until you do).
-- [ ] Publish the newest `database.rules.json` (it changed again on 2026-11-29).
-- [ ] On the Admin screen, save your in-game name and ID under "Owner checks" so players know where to send codes.
+Updated 2026-12-06.
+
+**Before testers start**
+- [ ] Publish the latest `database.rules.json` (Firebase console → Realtime Database → Rules). The Feedback and Verifications tabs need it.
+- [ ] On the admin website (`npm run admin`), approve your real organisations under **To approve**; they show as pending until you do.
+- [ ] On the same tab, save your in-game name and ID under **Owner checks**, so players know where to send codes.
+- [ ] Make the survey: paste `tools/uat/create-survey-form.gs` into script.google.com and run it.
+- [ ] Fill in the tester guide's square brackets (dates, iPhone session, contact, survey link): https://claude.ai/artifact/6U4DDyhYwWvQbM16sXGywR
+- [ ] Install the Android build yourself and try the screenshot check on mobile data.
 - [ ] Try the screenshot check with real screenshots from several phones.
-- [ ] Publish `database.rules.json` in the Firebase console (Realtime Database → Rules). Remove the line breaks inside strings if the console complains.
-- [ ] Create a service account key (Firebase console → Project settings → Service accounts → Generate new private key). For local testing save it as `server/serviceAccountKey.json`.
-- [x] Host the screenshot server on Render (free; Hugging Face no longer offers free Docker Spaces to new accounts):
-  1. Sign up at https://render.com with your GitHub account.
-  2. New → Web Service → choose the `match-up` repository.
-  3. Branch `redesign-and-fixes` (`main` once merged), Root Directory `server`, Runtime Node, Build Command `npm ci`, Start Command `npm start`, Instance Type Free.
-  4. Environment variable `FIREBASE_SERVICE_ACCOUNT` = the whole contents of `server/serviceAccountKey.json`.
-  5. After the deploy, open the service's `onrender.com` address: it should show `"ready": true`.
-  6. Done 2026-12-05: https://matchup-server.onrender.com is in `.env` and `eas.json`.
-  The free service sleeps after 15 minutes unused and takes up to about 2 minutes to wake; the app waits up to 150 seconds.
-- [x] Update Node: done 2026-11-28 (26.13.1)
+
+**Keep in mind**
+- [ ] The Android install link expires 2026-12-19. A copy is at `C:\Users\User\Desktop\Match-Up-1.0.0.apk`. New build: `npx eas-cli build --platform android --profile preview` (about 20 minutes).
+- [ ] iPhone testers use Expo Go: start the app with `npx expo start --tunnel` during their session.
+- [ ] Merge `redesign-and-fixes` into `main` on GitHub. The news sync runs from `main`; then switch Render to `main` too.
 - [ ] Revoke the OpenAI key ending `K80A` at https://platform.openai.com/api-keys
-- [ ] Delete old birthdates and phone numbers from Firestore (`users` collection) if they aren't needed
-- [ ] Test the fixed features on a real phone.
+- [ ] Delete old birthdates and phone numbers from Firestore (`users` collection) if they aren't needed.
+
+**Done**
+- [x] Node updated to 26.13.1 (2026-11-28).
+- [x] Firebase service account key created; it is a secret on Render and in `server/serviceAccountKey.json` (ignored by git).
+- [x] Screenshot server hosted on Render: https://matchup-server.onrender.com (settings in `server/README.md`). It sleeps after 15 minutes unused and takes up to about 2 minutes to wake.
+- [x] Expo project linked to the `jaihoo` account; first Android build made (2026-12-05).
 
 ## Decisions needed
-- Images: staying free, so images stay shrunk and stored in the database (decided 2026-11-28).
+- None open. Images stay shrunk and stored in the database to stay on the free plan (decided 2026-11-28).

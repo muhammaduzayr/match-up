@@ -50,6 +50,8 @@ function cleanText(str = "") {
 // How many news items one run adds at most, and how far back it looks
 const MAX_NEWS_ITEMS = 15;
 const NEWS_WINDOW = "7d";
+// Auto-posted news older than this is removed, so the feed stays current
+const NEWS_KEEP_DAYS = 30;
 
 // Title must be about MLBB ("MPL" alone also matches Medibank, cricket, airports)
 const MLBB_TITLE =
@@ -259,18 +261,37 @@ async function syncNews() {
   const snap = await updatesRef.once("value");
   const existing = snap.exists() ? snap.val() : {};
 
-  // Clean up: old "test" items, and tier lists pushed under random keys before
-  // TIERLIST_KEY existed (only once a fresh tier list is ready to replace them)
+  // Clean up:
+  // - old "test" items
+  // - tier lists pushed under random keys before TIERLIST_KEY existed
+  //   (only once a fresh tier list is ready to replace them)
+  // - news this sync posted that is older than NEWS_KEEP_DAYS (only when this
+  //   run found fresh news, so a failed fetch never empties the feed).
+  //   News an admin posted by hand is never touched.
+  const cutoff = Date.now() - NEWS_KEEP_DAYS * 24 * 60 * 60 * 1000;
   const cleanup = {};
+  let stale = 0;
   for (const [key, v] of Object.entries(existing || {})) {
     if (v?.type === "test" || v?.source === "debug") cleanup[key] = null;
     if (tierItems.length && v?.type === "tierlist" && key !== TIERLIST_KEY) {
       cleanup[key] = null;
     }
+    if (
+      newsItems.length &&
+      v?.createdBy === "system-auto" &&
+      v?.type !== "tierlist" &&
+      !(key in cleanup) &&
+      (Number(v?.createdAt) || 0) < cutoff
+    ) {
+      cleanup[key] = null;
+      stale++;
+    }
   }
   if (Object.keys(cleanup).length) {
     await updatesRef.update(cleanup);
-    console.log(`[sync] removed ${Object.keys(cleanup).length} old test/tierlist items`);
+    console.log(
+      `[sync] removed ${Object.keys(cleanup).length} old items (${stale} news older than ${NEWS_KEEP_DAYS} days)`
+    );
   }
 
   // Tier list: overwrite in place so it actually refreshes

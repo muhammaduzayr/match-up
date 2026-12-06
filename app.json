@@ -44,7 +44,8 @@
           "photosPermission": "Match-Up uses your photos for your profile picture, posts and ML ID screenshots."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-video"
     ],
     "extra": {
       "router": {

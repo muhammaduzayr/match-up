@@ -118,6 +118,7 @@ export default function LoginPage() {
                 placeholderTextColor={C.dim}
                 autoCapitalize="none"
                 keyboardType="email-address"
+                autoCorrect={false}
                 style={s.input}
               />
             </View>
@@ -137,6 +138,8 @@ export default function LoginPage() {
                 placeholder="••••••••"
                 placeholderTextColor={C.dim}
                 secureTextEntry={!showPwd}
+                autoCapitalize="none"
+                autoCorrect={false}
                 style={s.input}
               />
               <TouchableOpacity onPress={() => setShowPwd((x) => !x)}>

@@ -169,6 +169,7 @@ export default function OrgRegister() {
             onChangeText={setEmail}
             autoCapitalize="none"
             keyboardType="email-address"
+            autoCorrect={false}
           />
         </View>
 
@@ -182,6 +183,8 @@ export default function OrgRegister() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPwd}
+            autoCapitalize="none"
+            autoCorrect={false}
           />
           <TouchableOpacity onPress={() => setShowPwd((p) => !p)}>
             <Ionicons name={showPwd ? "eye-off-outline" : "eye-outline"} size={18} color={C.dim} />

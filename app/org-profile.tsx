@@ -73,6 +73,7 @@ type Org = {
   importedFrom?: string;
   roster?: Record<string, RosterEntry>;
   approved?: boolean;
+  ownerUid?: string;
   stats?: {
     mplWins?: number;
     mscWins?: number;
@@ -257,6 +258,11 @@ export default function OrgProfile() {
   const mscWins = toNum(st.mscWins);
   const mSeriesWins = toNum(st.mSeriesWins);
   const otherWins = toNum(st.otherWins);
+  const hasStats = mplWins + mscWins + mSeriesWins + otherWins > 0;
+
+  // Anyone can open a team from the Squads page; only its owner gets the
+  // edit buttons, theme switch and logout
+  const isOwner = !!auth.currentUser && auth.currentUser.uid === org.ownerUid;
 
   return (
     <View style={styles.container}>
@@ -268,15 +274,17 @@ export default function OrgProfile() {
             <Text style={styles.backTxt}>Back</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() =>
-              router.push({ pathname: "/org-profile-edit", params: { orgKey: key } })
-            }
-            style={styles.editBtn}
-          >
-            <Ionicons name="create-outline" size={18} color={C.onAccent} />
-            <Text style={styles.editTxt}>Edit</Text>
-          </TouchableOpacity>
+          {isOwner && (
+            <TouchableOpacity
+              onPress={() =>
+                router.push({ pathname: "/org-profile-edit", params: { orgKey: key } })
+              }
+              style={styles.editBtn}
+            >
+              <Ionicons name="create-outline" size={18} color={C.onAccent} />
+              <Text style={styles.editTxt}>Edit</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* main org info */}
@@ -384,12 +392,12 @@ export default function OrgProfile() {
                   <Text style={styles.btnPrimaryTxt}>Save</Text>
                 </TouchableOpacity>
               </View>
-            ) : (
+            ) : isOwner ? (
               <TouchableOpacity style={styles.btnPrimary} onPress={() => setEditRoster(true)}>
                 <Ionicons name="create-outline" size={18} color={C.onAccent} />
                 <Text style={styles.btnPrimaryTxt}>Edit roster</Text>
               </TouchableOpacity>
-            )}
+            ) : null}
           </View>
 
           {/* two-column grid */}
@@ -471,7 +479,8 @@ export default function OrgProfile() {
               />
             ))}
 
-        {/* STATISTICS */}
+        {/* STATISTICS (visitors only see it once there are titles to show) */}
+        {(isOwner || hasStats) && (
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Statistics</Text>
@@ -492,12 +501,12 @@ export default function OrgProfile() {
                   <Text style={styles.btnPrimaryTxt}>Save</Text>
                 </TouchableOpacity>
               </View>
-            ) : (
+            ) : isOwner ? (
               <TouchableOpacity style={styles.btnPrimary} onPress={() => setEditingStats(true)}>
                 <Ionicons name="create-outline" size={18} color={C.onAccent} />
                 <Text style={styles.btnPrimaryTxt}>Edit stats</Text>
               </TouchableOpacity>
-            )}
+            ) : null}
           </View>
 
           {editingStats ? (
@@ -540,15 +549,18 @@ export default function OrgProfile() {
             </>
           )}
         </View>
+        )}
 
         <FeedbackLink from="org-profile" />
-        <ThemeSwitch />
-
-        {/* logout */}
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={18} color={C.onDanger} />
-          <Text style={styles.logoutTxt}>Logout</Text>
-        </TouchableOpacity>
+        {isOwner && (
+          <>
+            <ThemeSwitch />
+            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+              <Ionicons name="log-out-outline" size={18} color={C.onDanger} />
+              <Text style={styles.logoutTxt}>Logout</Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
     </View>
   );

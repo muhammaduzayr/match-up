@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Modal,
+  Image,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -47,6 +48,46 @@ type Squad = {
   requests?: Record<string, { status?: string; requestedAt?: number }>;
 };
 
+// Approved pro organisations (e.g. the MPL MY teams) listed with the squads
+type ProOrg = {
+  key: string;
+  name: string;
+  shortName: string;
+  league: string;
+  logoUrl: string;
+  placement: string;
+};
+
+function toProOrgs(all: Record<string, any> | null): ProOrg[] {
+  if (!all) return [];
+  return Object.entries(all)
+    .filter(([, o]) => o?.approved === true && o?.tier === "pro")
+    .map(([key, o]) => {
+      // newest season's placement, e.g. "Champion"
+      const seasons = Object.entries(o.seasons || {}).sort(
+        ([a], [b]) => (parseInt(b.replace(/\D/g, ""), 10) || 0) - (parseInt(a.replace(/\D/g, ""), 10) || 0)
+      );
+      const latest = seasons[0];
+      const placement =
+        latest && (latest[1] as any)?.placement
+          ? `S${latest[0].replace(/\D/g, "")}: ${(latest[1] as any).placement}`
+          : "";
+      return {
+        key,
+        name: String(o.name || key),
+        shortName: String(o.shortName || ""),
+        league: String(o.tag || ""),
+        logoUrl:
+          (typeof o.logoUrl === "string" && o.logoUrl) ||
+          (typeof o.logoBase64 === "string" && o.logoBase64
+            ? `data:image/jpeg;base64,${o.logoBase64}`
+            : ""),
+        placement,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 const TIERS: Array<Squad["tier"] | "all"> = [
   "all",
   "pro",
@@ -60,6 +101,7 @@ export default function GroupsIndex() {
   const squadStyles = useStyles(makeSquadStyles);
   const sheet = useStyles(makeSheet);
   const detailS = useStyles(makeDetailS);
+  const orgS = useStyles(makeOrgS);
   const { user } = useAuth();
   const router = useRouter();
 
@@ -112,6 +154,22 @@ export default function GroupsIndex() {
     };
   }, [setSquads]);
 
+  // Pro organisations (live); orgDirectory is public
+  const [proOrgs, setProOrgs] = useCached<ProOrg[]>("proOrgs", []);
+  useEffect(() => {
+    const r = ref(rtdb, "orgDirectory");
+    const cb = onValue(
+      r,
+      (snap) => setProOrgs(toProOrgs(snap.exists() ? snap.val() : null)),
+      (e) => console.log("squads: orgDirectory read error", e)
+    );
+    return () => {
+      try {
+        off(r, "value", cb as any);
+      } catch {}
+    };
+  }, [setProOrgs]);
+
   // My membership (live)
   useEffect(() => {
     if (!user) {
@@ -162,6 +220,17 @@ export default function GroupsIndex() {
         return q ? nm.toLowerCase().includes(q) : true;
       });
   }, [squads, tier, query]);
+
+  const filteredOrgs = useMemo(() => {
+    if (tier !== "all" && tier !== "pro") return [];
+    const q = query.trim().toLowerCase();
+    return proOrgs.filter(
+      (o) =>
+        !q ||
+        o.name.toLowerCase().includes(q) ||
+        o.shortName.toLowerCase().includes(q)
+    );
+  }, [proOrgs, tier, query]);
 
   const isLeader = (squad?: Squad | null) =>
     !!user && !!squad && squad.leaderUid === user.uid;
@@ -452,6 +521,45 @@ export default function GroupsIndex() {
                 <Text style={s.createTxt}>CREATE SQUAD</Text>
               </CutBox>
             </TouchableOpacity>
+
+            {/* Pro organisations */}
+            {filteredOrgs.length > 0 && (
+              <>
+                <Text style={orgS.sectionTitle}>PRO TEAMS</Text>
+                {filteredOrgs.map((o) => (
+                  <TouchableOpacity
+                    key={o.key}
+                    style={[squadStyles.card, orgS.card]}
+                    onPress={() =>
+                      router.push({ pathname: "/org-profile", params: { orgKey: o.key } })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${o.name}`}
+                  >
+                    {o.logoUrl ? (
+                      <Image source={{ uri: o.logoUrl }} style={orgS.logo} />
+                    ) : (
+                      <View style={[orgS.logo, orgS.logoEmpty]}>
+                        <Ionicons name="shield-outline" size={22} color={C.accent} />
+                      </View>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={squadStyles.name}>{o.name}</Text>
+                      <View style={squadStyles.row}>
+                        <View style={squadStyles.tierChip}>
+                          <Text style={squadStyles.tierTxt}>PRO</Text>
+                        </View>
+                        <Text style={squadStyles.meta} numberOfLines={1}>
+                          {[o.league, o.shortName, o.placement].filter(Boolean).join(" · ")}
+                        </Text>
+                      </View>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={C.dim} />
+                  </TouchableOpacity>
+                ))}
+                <Text style={orgS.sectionTitle}>PLAYER SQUADS</Text>
+              </>
+            )}
           </>
         }
         ListEmptyComponent={
@@ -1121,4 +1229,18 @@ const makeDetailS = (C: Theme) =>
     gap: 8,
   },
   deleteBigTxt: { color: C.onDanger, fontFamily: "Barlow_700Bold" },
+});
+
+const makeOrgS = (C: Theme) =>
+  StyleSheet.create({
+  sectionTitle: {
+    marginTop: 18,
+    color: C.dim,
+    fontFamily: "Barlow_700Bold",
+    fontSize: 12,
+    letterSpacing: 1,
+  },
+  card: { flexDirection: "row", alignItems: "center", gap: 12 },
+  logo: { width: 46, height: 46, borderRadius: 3 },
+  logoEmpty: { backgroundColor: C.accentSoft, alignItems: "center", justifyContent: "center" },
 });

@@ -139,6 +139,7 @@ export default function SignUpPage() {
                   placeholderTextColor={C.dim}
                   autoCapitalize="none"
                   keyboardType="email-address"
+                  autoCorrect={false}
                   style={s.input}
                 />
                 {email.length > 0 && (
@@ -167,6 +168,8 @@ export default function SignUpPage() {
                   placeholder="••••••••"
                   placeholderTextColor={C.dim}
                   secureTextEntry={!showPwd}
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   style={s.input}
                 />
                 <TouchableOpacity onPress={() => setShowPwd((b) => !b)}>
@@ -195,6 +198,8 @@ export default function SignUpPage() {
                   placeholder="Repeat password"
                   placeholderTextColor={C.dim}
                   secureTextEntry={!showConfirm}
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   style={s.input}
                 />
                 <TouchableOpacity onPress={() => setShowConfirm((b) => !b)}>

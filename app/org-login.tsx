@@ -124,6 +124,7 @@ export default function OrgLogin() {
               onChangeText={setEmail}
               autoCapitalize="none"
               keyboardType="email-address"
+              autoCorrect={false}
             />
           </View>
 
@@ -137,6 +138,8 @@ export default function OrgLogin() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPwd}
+              autoCapitalize="none"
+              autoCorrect={false}
             />
             <TouchableOpacity onPress={() => setShowPwd((x) => !x)}>
               <Ionicons name={showPwd ? "eye-off-outline" : "eye-outline"} size={18} color={C.dim} />

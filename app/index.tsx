@@ -58,7 +58,7 @@ export default function IndexScreen() {
       <View style={[s.hero, { minHeight: height - 40 }]}>
         <WelcomeBackground />
         <View style={s.heroBody}>
-          <Logo size={84} />
+          <Logo size={180} />
           <Text style={s.title}>
             MATCH<Text style={s.titleAccent}>//UP</Text>
           </Text>
@@ -134,16 +134,17 @@ export default function IndexScreen() {
 const makeS = (C: Theme) =>
   StyleSheet.create({
     hero: { overflow: "hidden", justifyContent: "space-between", paddingHorizontal: 22, paddingBottom: 18 },
-    heroBody: { flex: 1, justifyContent: "center", gap: 14, paddingTop: 40 },
+    heroBody: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10, paddingTop: 40 },
     title: {
-      fontSize: 56,
-      lineHeight: 58,
+      fontSize: 36,
+      lineHeight: 40,
       fontFamily: "BarlowCondensed_800ExtraBold_Italic",
       color: C.text,
-      marginTop: 6,
+      textAlign: "center",
+      marginTop: -24,
     },
     titleAccent: { color: C.accent },
-    subtitle: { fontSize: 17, lineHeight: 24, color: C.text, maxWidth: 300 },
+    subtitle: { fontSize: 16, lineHeight: 23, color: C.text, maxWidth: 300, textAlign: "center" },
     actions: { gap: 12 },
     more: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, marginTop: 6 },
     moreTxt: { fontFamily: "Barlow_700Bold", fontSize: 12, letterSpacing: 1, color: C.dim },

@@ -125,6 +125,7 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 
 - 2026-12-05: first Android test build (version 1.0.0, build 1): https://expo.dev/artifacts/eas/cyzr8P1tsCENpHfe1CmKOuHD_YgGVOgT25ZcxStzEAY.apk (140 MB, link expires 2026-12-19). Firebase asks for async-storage v1 as an optional peer, so `package.json` overrides it to the app's v2; without that, `npm ci` on Expo's servers fails.
 - 2026-12-06: Android test build version 1.0.2 (build 2, commit 4c1885e): redesign, Link logo icon, welcome trailer. https://expo.dev/artifacts/eas/Zmi9DOCySzyPItjRC2o65i20_35LjAsczDDpYPoxfg0.apk (144 MB, link expires 2026-12-20). Preview builds now raise the build number by themselves.
+- 2026-12-07: Android test build 1.0.2 build 3 (commit a79505a), the first that receives updates (`preview` channel): https://expo.dev/artifacts/eas/J6sl07J9zTroaOMVPFPy7gPJuinovn5KEkgE8uXPj6I.apk (link expires 2026-12-20).
 
 - 2026-12-05: the screenshot server keeps each player's latest ML screenshot (about 80 KB) and a close-up of the ID line in `mlScreenshots/<uid>`, readable only by the creator. Admin website **Verifications** tab shows them with Remove badge and Delete screenshot. Needs the server redeployed (push to the branch Render uses) and the rules published.
 
@@ -152,7 +153,7 @@ Updated 2026-12-06.
 - [ ] Try the screenshot check with real screenshots from several phones.
 
 **Keep in mind**
-- [ ] The 1.0.2 Android install link expires 2026-12-20. A copy is at `C:\Users\User\Desktop\Match-Up-1.0.2.apk`. New build: `npx eas-cli build --platform android --profile preview` (about 20 minutes).
+- [ ] The 1.0.2 build 3 Android install link expires 2026-12-20. A copy is at `C:\Users\User\Desktop\Match-Up-1.0.2-build3.apk`. It is the first build that receives updates; testers on older builds need to install it once. New build: `npx eas-cli build --platform android --profile preview` (about 20 minutes).
 - [ ] iPhone testers use Expo Go: start the app with `npx expo start --tunnel` during their session.
 - [x] `main` moved forward to `redesign-and-fixes` on 2026-12-06 (the news sync runs from `main`).
 - [ ] Switch Render to deploy from `main`.

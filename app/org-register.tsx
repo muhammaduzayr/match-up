@@ -1,19 +1,13 @@
 // app/org-register.tsx
 import React, { useState, useEffect } from "react";
-import {
-  View,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  ScrollView,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { rtdb, auth } from "../firebaseConfig";
 import { ref, get, runTransaction } from "firebase/database";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { Theme, useStyles, useTheme } from "../theme";
-import { Text, TextInput } from "../components/ui/Text";
+import { Theme, fonts, useStyles, useTheme } from "../theme";
+import { Text } from "../components/ui/Text";
+import { AuthLayout, AuthField, ShowPassword, PrimaryButton } from "../components/ui/Auth";
 
 export default function OrgRegister() {
   const C = useTheme();
@@ -105,138 +99,100 @@ export default function OrgRegister() {
     }
   };
 
+  const tagOption = (value: "MPL MY" | "MAL") => {
+    const on = tag === value;
+    return (
+      <TouchableOpacity
+        key={value}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: on }}
+        onPress={() => setTag(value)}
+        style={[s.tagBtn, on && s.tagBtnOn]}
+      >
+        <Text style={[s.tagTxt, on && { color: C.onAccent }]}>{value}</Text>
+      </TouchableOpacity>
+    );
+  };
+
   return (
-    <ScrollView
-      style={s.container}
-      contentContainerStyle={{ paddingBottom: 40 }}
-      showsVerticalScrollIndicator={false}
+    <AuthLayout
+      title="REGISTER TEAM"
+      subtitle="Create an organization account for your team."
+      onBack={() => router.back()}
+      footer={
+        <Text style={{ color: C.dim, fontSize: 14 }}>
+          Already registered?{" "}
+          <Text
+            onPress={() => router.push("/org-login")}
+            style={{ color: C.accent, fontFamily: "Barlow_700Bold" }}
+          >
+            Log in
+          </Text>
+        </Text>
+      }
     >
-      <View style={s.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.accent} />
-          <Text style={s.backTxt}>Back</Text>
-        </TouchableOpacity>
+      <AuthField
+        label="TEAM NAME"
+        icon="shield-outline"
+        placeholder="e.g. SRG OG"
+        value={teamName}
+        onChangeText={setTeamName}
+      />
+
+      <View style={{ gap: 6 }}>
+        <Text style={s.label}>LEAGUE</Text>
+        <View style={s.row} accessibilityRole="radiogroup">
+          {tagOption("MPL MY")}
+          {tagOption("MAL")}
+        </View>
+        <Text style={s.hint}>Tier: {tier} (set by the league)</Text>
       </View>
 
-      <View style={s.card}>
-        <Text style={s.title}>Register Organization</Text>
-        <Text style={s.subtitle}>Mark this account as a team / org.</Text>
+      <AuthField
+        label="EMAIL"
+        icon="mail-outline"
+        placeholder="org@example.com"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        keyboardType="email-address"
+        autoCorrect={false}
+      />
+      <AuthField
+        label="PASSWORD"
+        icon="lock-closed-outline"
+        placeholder="Your password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry={!showPwd}
+        autoCapitalize="none"
+        autoCorrect={false}
+        right={<ShowPassword shown={showPwd} onToggle={() => setShowPwd((p) => !p)} />}
+      />
 
-        <Text style={s.label}>Team name</Text>
-        <TextInput
-          style={s.input}
-          placeholder="e.g. SRG OG"
-          placeholderTextColor={C.dim}
-          value={teamName}
-          onChangeText={setTeamName}
-        />
-
-        <Text style={[s.label, { marginTop: 14 }]}>Tag</Text>
-        <View style={s.row}>
-          <TouchableOpacity
-            onPress={() => setTag("MPL MY")}
-            style={[s.tagBtn, tag === "MPL MY" && { backgroundColor: C.accentFill }]}
-          >
-            <Text style={[s.tagTxt, tag === "MPL MY" && { color: C.onAccent }]}>
-              MPL MY
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setTag("MAL")}
-            style={[s.tagBtn, tag === "MAL" && { backgroundColor: C.accentFill }]}
-          >
-            <Text style={[s.tagTxt, tag === "MAL" && { color: C.onAccent }]}>
-              MAL
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <Text style={[s.label, { marginTop: 14 }]}>Tier (auto)</Text>
-        <TextInput
-          style={[s.input, { backgroundColor: C.accentSoft, experimental_backgroundImage: undefined }]}
-          value={tier}
-          editable={false}
-        />
-
-        <Text style={[s.label, { marginTop: 14 }]}>Email</Text>
-        <View style={s.inputRow}>
-          <Ionicons name="mail-outline" size={18} color={C.dim} style={{ marginRight: 6 }} />
-          <TextInput
-            style={s.inputFlex}
-            placeholder="org@example.com"
-            placeholderTextColor={C.dim}
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            autoCorrect={false}
-          />
-        </View>
-
-        <Text style={[s.label, { marginTop: 14 }]}>Password</Text>
-        <View style={s.inputRow}>
-          <Ionicons name="lock-closed-outline" size={18} color={C.dim} style={{ marginRight: 6 }} />
-          <TextInput
-            style={s.inputFlex}
-            placeholder="••••••••"
-            placeholderTextColor={C.dim}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPwd}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <TouchableOpacity onPress={() => setShowPwd((p) => !p)}>
-            <Ionicons name={showPwd ? "eye-off-outline" : "eye-outline"} size={18} color={C.dim} />
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity
-          style={[s.primaryBtn, loading && { opacity: 0.6 }]}
-          disabled={loading}
-          onPress={handleSubmit}
-        >
-          <Ionicons name="add" size={16} color={C.onAccent} />
-          <Text style={s.primaryTxt}>{loading ? "Registering..." : "Register"}</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+      <PrimaryButton
+        label={loading ? "REGISTERING..." : "REGISTER"}
+        onPress={handleSubmit}
+        loading={loading}
+      />
+    </AuthLayout>
   );
 }
 
 const makeS = (C: Theme) =>
   StyleSheet.create({
-  container: { flex: 1, backgroundColor: "transparent" },
-  topBar: { paddingHorizontal: 16, paddingTop: 14, marginBottom: 10 },
-  backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.accent, fontFamily: "Barlow_500Medium" },
-  card: { backgroundColor: C.card, borderRadius: 3, marginHorizontal: 16, padding: 16, gap: 12 },
-  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
-  subtitle: { color: C.dim, fontSize: 13, marginBottom: 6 },
-  label: { fontSize: 12, color: C.text, fontFamily: "Barlow_500Medium" },
-  input: {
-    backgroundColor: C.cardAlt,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: C.border,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: C.text,
-  },
-  row: { flexDirection: "row", gap: 10, marginTop: 4 },
-  tagBtn: { flex: 1, backgroundColor: C.cardAlt, borderRadius: 3, paddingVertical: 8, alignItems: "center" },
-  tagTxt: { color: C.text, fontSize: 12.5, fontFamily: "Barlow_500Medium" },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: C.cardAlt,
-    borderWidth: 1, borderColor: C.border, borderRadius: 3,
-    paddingHorizontal: 12, paddingVertical: 9,
-  },
-  inputFlex: { flex: 1, color: C.text, fontSize: 14 },
-  primaryBtn: {
-    marginTop: 18, backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss, height: 44, borderRadius: 3,
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-  },
-  primaryTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
-});
+    label: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1, color: C.dim },
+    row: { flexDirection: "row", gap: 8 },
+    tagBtn: {
+      flex: 1,
+      height: 48,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    tagBtnOn: { backgroundColor: C.accentFill, borderColor: C.accentFill },
+    tagTxt: { fontFamily: fonts.bold, fontSize: 14, letterSpacing: 0.5, color: C.text },
+    hint: { fontSize: 12, color: C.dim },
+  });

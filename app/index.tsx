@@ -1,21 +1,18 @@
 // app/index.tsx
 import React from "react";
-import {
-  View,
-  StyleSheet,
-  TouchableOpacity,
-  Image,
-  Dimensions,
-} from "react-native";
+import { View, StyleSheet, Dimensions } from "react-native";
 import { useAuth } from "../hooks/useAuth";
 import { useRouter } from "expo-router";
-import { Theme, useStyles } from "../theme";
+import { Theme, useStyles, useTheme } from "../theme";
 import { Text } from "../components/ui/Text";
+import { Logo } from "../components/ui/Logo";
+import { PrimaryButton, SecondaryButton, TextLink } from "../components/ui/Auth";
 
 const { height } = Dimensions.get("window");
 
 export default function IndexScreen() {
   const s = useStyles(makeS);
+  const C = useTheme();
   const { user, loading } = useAuth();
   const router = useRouter();
 
@@ -26,47 +23,44 @@ export default function IndexScreen() {
     }
   }, [loading, user, router]);
 
+  const points = [
+    ["Fill a 5-stack for ranked in minutes", C.primaryGradient[0]],
+    ["Scrims and tournaments for your squad", C.primaryGradient[1]],
+    ["MPL MY teams and the latest MLBB news", C.primaryGradient[2]],
+  ] as const;
+
   return (
     <View style={s.container}>
-      {/* Hero area */}
-      <View style={s.hero}>
-        <Image
-          source={require("../assets/images/mythic.png")}
-          style={s.heroImg}
-          resizeMode="contain"
-        />
+      {/* faint mark behind the hero */}
+      <View style={s.watermark} pointerEvents="none">
+        <Logo size={330} />
+      </View>
 
+      <View style={s.hero}>
+        <Logo size={96} />
         <Text style={s.title}>
           MATCH<Text style={s.titleAccent}>//UP</Text>
         </Text>
         <Text style={s.subtitle}>
           Compete, connect, and climb to the top of the leaderboard.
         </Text>
+        <View style={s.points}>
+          {points.map(([label, color]) => (
+            <View key={label} style={s.point}>
+              <View style={[s.dot, { backgroundColor: color }]} />
+              <Text style={s.pointTxt}>{label}</Text>
+            </View>
+          ))}
+        </View>
       </View>
 
-      {/* Actions */}
       <View style={s.actions}>
-        <TouchableOpacity
-          style={s.primaryBtn}
-          onPress={() => router.push("/signuppage")}
-        >
-          <Text style={s.primaryTxt}>Get started</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={s.secondaryBtn}
-          onPress={() => router.push("/loginpage")}
-        >
-          <Text style={s.secondaryTxt}>Login</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Footer */}
-      <View style={s.footer}>
-        <TouchableOpacity onPress={() => router.push("/help")}>
-          <Text style={s.footerLink}>Help & FAQs</Text>
-        </TouchableOpacity>
-        <Text style={s.version}>Version 1.1.1</Text>
+        <PrimaryButton label="GET STARTED" onPress={() => router.push("/signuppage")} />
+        <SecondaryButton label="I already have an account" onPress={() => router.push("/loginpage")} />
+        <View style={s.footer}>
+          <TextLink label="Help & FAQs" onPress={() => router.push("/help")} />
+          <Text style={s.version}>Version 1.1.1</Text>
+        </View>
       </View>
     </View>
   );
@@ -74,74 +68,29 @@ export default function IndexScreen() {
 
 const makeS = (C: Theme) =>
   StyleSheet.create({
-  heroImg: { width: 170, height: 170, marginBottom: 18 },
-  titleAccent: { color: C.accent },
-  container: {
-    flex: 1,
-    backgroundColor: "transparent",
-    paddingHorizontal: 22,
-    justifyContent: "space-between",
-  },
-  hero: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: height * 0.08,
-  },
-  title: {
-    fontSize: 34,
-    fontFamily: "BarlowCondensed_800ExtraBold_Italic",
-    color: C.text,
-    marginTop: 8,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: C.dim,
-    textAlign: "center",
-    marginTop: 8,
-    paddingHorizontal: 30,
-  },
-  actions: {
-    marginBottom: 40,
-    gap: 16,
-  },
-  primaryBtn: {
-    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
-    height: 56,
-    borderRadius: 3,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryTxt: {
-    color: C.onAccent,
-    fontSize: 19,
-    fontFamily: "BarlowCondensed_700Bold",
-  },
-  secondaryBtn: {
-    backgroundColor: "transparent",
-    height: 54,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: C.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryTxt: {
-    color: C.text,
-    fontSize: 16,
-    fontFamily: "Barlow_500Medium",
-  },
-  footer: {
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  footerLink: {
-    color: C.accent,
-    fontSize: 13,
-  },
-  version: {
-    marginTop: 8,
-    fontSize: 11,
-    color: C.dim,
-  },
-});
+    container: {
+      flex: 1,
+      backgroundColor: "transparent",
+      paddingHorizontal: 22,
+      paddingBottom: 18,
+      overflow: "hidden",
+    },
+    watermark: { position: "absolute", right: -90, top: height * 0.08, opacity: 0.07 },
+    hero: { flex: 1, justifyContent: "center", gap: 14 },
+    title: {
+      fontSize: 54,
+      lineHeight: 56,
+      fontFamily: "BarlowCondensed_800ExtraBold_Italic",
+      color: C.text,
+      marginTop: 8,
+    },
+    titleAccent: { color: C.accent },
+    subtitle: { fontSize: 17, lineHeight: 24, color: C.dim, maxWidth: 300 },
+    points: { gap: 10, marginTop: 8 },
+    point: { flexDirection: "row", alignItems: "center", gap: 10 },
+    dot: { width: 8, height: 8 },
+    pointTxt: { fontFamily: "Barlow_600SemiBold", fontSize: 14, color: C.text },
+    actions: { gap: 12 },
+    footer: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
+    version: { fontSize: 12, color: C.dim },
+  });

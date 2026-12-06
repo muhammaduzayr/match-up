@@ -1,24 +1,16 @@
 // app/org-login.tsx
 import React, { useState } from "react";
-import {
-  View,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "firebase/auth";
 import { auth, rtdb } from "../firebaseConfig";
 import { ref, get } from "firebase/database";
-import { Theme, useStyles, useTheme } from "../theme";
-import { Text, TextInput } from "../components/ui/Text";
+import { useTheme } from "../theme";
+import { Text } from "../components/ui/Text";
+import { AuthLayout, AuthField, ShowPassword, PrimaryButton, SecondaryButton, OrDivider, AuthMessage, TextLink } from "../components/ui/Auth";
 
 export default function OrgLogin() {
   const C = useTheme();
-  const s = useStyles(makeS);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -97,106 +89,49 @@ export default function OrgLogin() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: "transparent", experimental_backgroundImage: undefined }}
-      behavior={Platform.select({ ios: "padding", android: undefined })}
+    <AuthLayout
+      title="ORGANIZATION"
+      subtitle="Log in with your team's registered email."
+      onBack={() => router.back()}
+      footer={
+        <Text style={{ color: C.dim, fontSize: 14 }}>
+          New team?{" "}
+          <Text
+            onPress={() => router.push("/org-register")}
+            style={{ color: C.accent, fontFamily: "Barlow_700Bold" }}
+          >
+            Register your organization
+          </Text>
+        </Text>
+      }
     >
-      <View style={s.container}>
-        <View style={s.topBar}>
-          <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <Ionicons name="chevron-back" size={22} color={C.accent} />
-            <Text style={s.backTxt}>Back</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={s.card}>
-          <Text style={s.title}>Organization Login</Text>
-          <Text style={s.subtitle}>Enter your registered email and password.</Text>
-
-          <Text style={s.label}>Email</Text>
-          <View style={s.inputRow}>
-            <Ionicons name="mail-outline" size={18} color={C.dim} style={{ marginRight: 6 }} />
-            <TextInput
-              style={s.input}
-              placeholder="org@example.com"
-              placeholderTextColor={C.dim}
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoCorrect={false}
-            />
-          </View>
-
-          <Text style={[s.label, { marginTop: 14 }]}>Password</Text>
-          <View style={s.inputRow}>
-            <Ionicons name="lock-closed-outline" size={18} color={C.dim} style={{ marginRight: 6 }} />
-            <TextInput
-              style={s.input}
-              placeholder="••••••••"
-              placeholderTextColor={C.dim}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPwd}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <TouchableOpacity onPress={() => setShowPwd((x) => !x)}>
-              <Ionicons name={showPwd ? "eye-off-outline" : "eye-outline"} size={18} color={C.dim} />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            onPress={handleForgotPassword}
-            style={{ alignSelf: "flex-end", marginTop: 8 }}
-          >
-            <Text style={{ color: C.accent, fontSize: 12 }}>Forgot password?</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[s.btn, loading && { opacity: 0.6 }]}
-            onPress={handleLogin}
-            disabled={loading}
-          >
-            <Ionicons name="log-in-outline" size={18} color={C.onAccent} />
-            <Text style={s.btnTxt}>{loading ? "Logging in..." : "Login"}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+      <AuthField
+        label="EMAIL"
+        icon="mail-outline"
+        placeholder="org@example.com"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        keyboardType="email-address"
+        autoCorrect={false}
+      />
+      <AuthField
+        label="PASSWORD"
+        icon="lock-closed-outline"
+        placeholder="Your password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry={!showPwd}
+        autoCapitalize="none"
+        autoCorrect={false}
+        right={<ShowPassword shown={showPwd} onToggle={() => setShowPwd((x) => !x)} />}
+      />
+      <TextLink label="Forgot password?" onPress={handleForgotPassword} align="end" />
+      <PrimaryButton
+        label={loading ? "LOGGING IN..." : "LOG IN"}
+        onPress={handleLogin}
+        loading={loading}
+      />
+    </AuthLayout>
   );
 }
-
-const makeS = (C: Theme) =>
-  StyleSheet.create({
-  container: { flex: 1, padding: 18 },
-  topBar: { height: 42, justifyContent: "center" },
-  backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.accent, fontSize: 14 },
-  card: { backgroundColor: C.card, borderRadius: 3, padding: 16, marginTop: 10 },
-  title: { fontSize: 22, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
-  subtitle: { color: C.dim, fontSize: 13, marginTop: 4, marginBottom: 20 },
-  label: { fontSize: 12, color: C.dim, marginBottom: 4 },
-  inputRow: {
-    backgroundColor: C.cardAlt,
-    borderRadius: 3,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  input: { flex: 1, fontSize: 15, color: C.text },
-  btn: {
-    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
-    height: 46,
-    borderRadius: 3,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 22,
-  },
-  btnTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
-});

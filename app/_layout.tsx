@@ -129,6 +129,8 @@ function AppStack() {
           <Stack.Screen name="profile-edit" />
           <Stack.Screen name="matchmaking" />
           <Stack.Screen name="statistics" />
+          <Stack.Screen name="play" />
+          <Stack.Screen name="settings" />
 
           {/* squads (adjust to group/groups based on your folder) */}
           <Stack.Screen name="group/index" />

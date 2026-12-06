@@ -14,10 +14,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ref, get, update } from "firebase/database";
 import { rtdb, auth } from "../firebaseConfig";
-import { signOut } from "firebase/auth";
 import { Theme, useStyles, useTheme } from "../theme";
 import { Text, TextInput } from "../components/ui/Text";
-import { ThemeSwitch } from "../components/ui/ThemeSwitch";
+import { ScreenHeader, IconButton } from "../components/ui/ScreenHeader";
+import { BottomNav } from "../components/ui/BottomNav";
 import { FeedbackLink } from "../components/FeedbackLink";
 
 type PlayerStats = {
@@ -143,15 +143,6 @@ export default function OrgProfile() {
     load();
   }, [key]);
 
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
-      router.replace("/loginpage");
-    } catch (e: any) {
-      Alert.alert("Error", e?.message || "Failed to log out");
-    }
-  };
-
   const logoUri = useMemo(() => {
     if (!org) return "";
     if (org.logoUrl) return org.logoUrl;
@@ -266,25 +257,18 @@ export default function OrgProfile() {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         {/* header */}
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backRow}>
-            <Ionicons name="chevron-back" size={22} color={C.accent} />
-            <Text style={styles.backTxt}>Back</Text>
-          </TouchableOpacity>
-
-          {isOwner && (
-            <TouchableOpacity
-              onPress={() =>
-                router.push({ pathname: "/org-profile-edit", params: { orgKey: key } })
-              }
-              style={styles.editBtn}
-            >
-              <Ionicons name="create-outline" size={18} color={C.onAccent} />
-              <Text style={styles.editTxt}>Edit</Text>
-            </TouchableOpacity>
-          )}
+          <ScreenHeader
+            title={isOwner ? "MY TEAM" : "TEAM"}
+            back={!isOwner}
+            right={
+              isOwner ? (
+                <IconButton icon="settings-outline" label="Settings" onPress={() => router.push("/settings")} />
+              ) : undefined
+            }
+          />
         </View>
 
         {/* main org info */}
@@ -551,17 +535,9 @@ export default function OrgProfile() {
         </View>
         )}
 
-        <FeedbackLink from="org-profile" />
-        {isOwner && (
-          <>
-            <ThemeSwitch />
-            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-              <Ionicons name="log-out-outline" size={18} color={C.onDanger} />
-              <Text style={styles.logoutTxt}>Logout</Text>
-            </TouchableOpacity>
-          </>
-        )}
+        {!isOwner && <FeedbackLink from="org-profile" />}
       </ScrollView>
+      <BottomNav active={isOwner ? "profile" : "squads"} detail={!isOwner} />
     </View>
   );
 }
@@ -746,13 +722,7 @@ const makeStyles = (C: Theme) =>
   StyleSheet.create({
   container: { flex: 1, backgroundColor: "transparent" },
   title: { fontSize: 26, fontFamily: "BarlowCondensed_800ExtraBold_Italic", color: C.text },
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingTop: 12,
-  },
+  headerTop: { paddingHorizontal: 16, paddingTop: 12 },
   backRow: { flexDirection: "row", alignItems: "center" },
   backTxt: { marginLeft: 4, color: C.accent, fontSize: 15 },
   editBtn: {

@@ -17,6 +17,12 @@ Last updated: 2026-12-06
 - Use `Text` and `TextInput` from `components/ui/Text`, not from react-native, so text stays readable in both modes.
 - `components/ui` also has the cut-corner shape (`CutBox`), screen gradient and the System/Light/Dark switch.
 - `utils/useCached.ts` shows saved data instantly while fresh data loads. Used on Home and Squads only.
+- Navigation redesign (2026-12-06), mockup: https://claude.ai/artifact/BHgkjBtUh4p9m5KbwFuE1n
+  - One bottom bar on every main screen: Home, Play, Squads, News, Profile (`components/ui/BottomNav`). Alerts is the bell in the header.
+  - Every screen uses `components/ui/ScreenHeader`: back arrow on detail screens, TITLE//, the bell.
+  - Play (`app/play.tsx`) holds Matchmaking, Scrims and Tournaments. Settings (`app/settings.tsx`) holds edit profile, change password, System/Light/Dark, help, feedback and log out, for players and org owners. Profile pages no longer repeat them.
+  - Matchmaking is one screen with two views: the lobby list and the Post a Lobby form. Lobby rules (allowed ranks, 3 ranks max, warnings) are unchanged. Owners can now edit their lobby.
+  - Rank logos come from `utils/ranks.ts` and `components/ui/RankLogo`. Master has no logo file yet, so it shows a dashed circle. Add `assets/images/master.png` and put it in `RANK_LOGOS`.
 
 ## Admin website
 - Start with `npm run admin`, then open http://localhost:5500. Sign in with an admin account.

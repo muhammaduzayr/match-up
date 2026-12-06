@@ -17,6 +17,8 @@ import { useAuth } from "../../hooks/useAuth";
 import TierListCard from "../../components/TierListCard";
 import { Theme, useStyles, useTheme } from "../../theme";
 import { Text, TextInput } from "../../components/ui/Text";
+import { ScreenHeader } from "../../components/ui/ScreenHeader";
+import { BottomNav } from "../../components/ui/BottomNav";
 
 type NewsItem = {
   id: string;
@@ -217,37 +219,26 @@ export default function MlbbNewsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-        >
-          <Ionicons
-            name="chevron-back"
-            size={22}
-            color={C.accent}
-          />
-          <Text style={styles.backTxt}>Back</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.topTitle}>MLBB News</Text>
-
-        {isAdmin ? (
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => setShowForm((prev) => !prev)}
-          >
-            <Ionicons
-              name={showForm ? "close" : "add"}
-              size={18}
-              color={C.onAccent}
-            />
-            <Text style={styles.addTxt}>
-              {showForm ? "Cancel" : "Add"}
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 72 }} />
-        )}
+        <ScreenHeader
+          title="NEWS"
+          right={
+            isAdmin ? (
+              <TouchableOpacity
+                style={styles.addBtn}
+                onPress={() => setShowForm((prev) => !prev)}
+              >
+                <Ionicons
+                  name={showForm ? "close" : "add"}
+                  size={18}
+                  color={C.onAccent}
+                />
+                <Text style={styles.addTxt}>
+                  {showForm ? "Cancel" : "Add"}
+                </Text>
+              </TouchableOpacity>
+            ) : undefined
+          }
+        />
       </View>
 
       {isAdmin && (
@@ -388,6 +379,7 @@ export default function MlbbNewsScreen() {
           )}
         </ScrollView>
       )}
+      <BottomNav active="news" />
     </View>
   );
 }
@@ -395,14 +387,7 @@ export default function MlbbNewsScreen() {
 const makeStyles = (C: Theme) =>
   StyleSheet.create({
   container: { flex: 1, backgroundColor: "transparent" },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingTop: 18,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
+  topBar: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 8 },
   backBtn: { flexDirection: "row", alignItems: "center" },
   backTxt: { marginLeft: 4, color: C.accent, fontFamily: "Barlow_500Medium" },
   topTitle: {

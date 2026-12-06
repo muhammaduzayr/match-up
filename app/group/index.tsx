@@ -38,6 +38,8 @@ import { CutBox } from "../../components/ui/CutBox";
 import { ScreenBackground } from "../../components/ui/ScreenBackground";
 import { useCached } from "../../utils/useCached";
 import { useNames } from "../../utils/useNames"; // 👈 NEW
+import { ScreenHeader } from "../../components/ui/ScreenHeader";
+import { BottomNav } from "../../components/ui/BottomNav";
 
 type Squad = {
   name: string;
@@ -458,21 +460,9 @@ export default function GroupsIndex() {
         windowSize={7}
         ListHeaderComponent={
           <>
-            {/* Back button */}
-            <View style={s.topBar}>
-              <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-                <Ionicons
-                  name="chevron-back"
-                  size={22}
-                  color={C.accent}
-                />
-                <Text style={s.backTxt}>Back</Text>
-              </TouchableOpacity>
+            <View style={{ marginBottom: 14 }}>
+              <ScreenHeader title="SQUADS" />
             </View>
-
-            <Text style={s.title}>
-              SQUADS<Text style={{ color: C.accent }}>//</Text>
-            </Text>
 
             {/* Filters */}
             <View style={s.filters}>
@@ -682,6 +672,8 @@ export default function GroupsIndex() {
             );
         }}
       />
+
+      <BottomNav active="squads" />
 
       {/* --------------- Create Squad Sheet (no navigation) --------------- */}
       {showCreate && (

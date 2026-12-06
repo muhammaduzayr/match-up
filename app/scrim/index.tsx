@@ -15,6 +15,8 @@ import { rtdb, auth } from "../../firebaseConfig";
 import { useAuth } from "../../hooks/useAuth";
 import { Theme, useStyles, useTheme } from "../../theme";
 import { Text } from "../../components/ui/Text";
+import { RankLogo } from "../../components/ui/RankLogo";
+import { rankIn } from "../../utils/ranks";
 
 type SquadInfo = {
   id: string;
@@ -297,9 +299,12 @@ export default function ScrimIndexScreen() {
                 activeOpacity={0.8}
                 onPress={() => handleOpenScrim(s.id)}
               >
-                <Text style={styles.scrimTitle}>
-                  {s.matchFormat} · {s.rankRequirement}
-                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <RankLogo rank={rankIn(s.rankRequirement)} size={22} />
+                  <Text style={[styles.scrimTitle, { flexShrink: 1 }]}>
+                    {s.matchFormat} · {s.rankRequirement}
+                  </Text>
+                </View>
                 <Text style={styles.scrimLine}>{s.timeText}</Text>
                 {s.notes ? (
                   <Text style={styles.scrimNotes} numberOfLines={1}>
@@ -360,9 +365,12 @@ export default function ScrimIndexScreen() {
                   })
                 }
               >
-                <Text style={styles.scrimTitle}>
-                  {s.matchFormat} · {s.rankRequirement}
-                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <RankLogo rank={rankIn(s.rankRequirement)} size={22} />
+                  <Text style={[styles.scrimTitle, { flexShrink: 1 }]}>
+                    {s.matchFormat} · {s.rankRequirement}
+                  </Text>
+                </View>
                 <Text style={styles.scrimLine}>{s.timeText}</Text>
                 <Text style={styles.scrimLine}>
                   Host: {s.ownerSquadName || s.ownerSquadId.slice(0, 6) + "..."}

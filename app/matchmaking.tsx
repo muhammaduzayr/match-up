@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  BackHandler,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -23,8 +24,12 @@ import {
   remove,
 } from "firebase/database";
 import { notifyMatchmakingJoin } from "../utils/notifications";
-import { Theme, useStyles, useTheme } from "../theme";
+import { Theme, fonts, useStyles, useTheme } from "../theme";
 import { Text, TextInput } from "../components/ui/Text"; // 👈 NEW
+import { ScreenHeader } from "../components/ui/ScreenHeader";
+import { BottomNav } from "../components/ui/BottomNav";
+import { CutBox } from "../components/ui/CutBox";
+import { RankLogo } from "../components/ui/RankLogo";
 
 const ALL_ROLES = ["Jungler", "Midlaner", "Explaner", "Goldlaner", "Roamer"];
 
@@ -107,6 +112,9 @@ export default function MatchmakingScreen() {
   // extra filter for list
   const [neededRoleFilter, setNeededRoleFilter] =
     useState<string | null>(null);
+
+  // which half of the screen shows: the open lobbies or the post-a-lobby form
+  const [view, setView] = useState<"list" | "form">("list");
 
   // load profile
   useEffect(() => {
@@ -265,14 +273,14 @@ export default function MatchmakingScreen() {
   };
 
   // create or update post
-  const handleSubmit = async () => {
+  const handleSubmit = async (): Promise<boolean> => {
     if (!user) {
       Alert.alert("Login required", "Please login first.");
-      return;
+      return false;
     }
     if (!userRank) {
       Alert.alert("Profile not ready", "Your rank is missing.");
-      return;
+      return false;
     }
 
     const finalRoles =
@@ -325,8 +333,10 @@ export default function MatchmakingScreen() {
         setNotes("");
         setLobbyLink("");
       }
+      return true;
     } catch (err: any) {
       Alert.alert("Error", err?.message ?? "Failed to save post");
+      return false;
     } finally {
       setCreating(false);
     }
@@ -561,569 +571,529 @@ export default function MatchmakingScreen() {
     neededRoleFilter,
   ]);
 
-  return (
-    <ScrollView
-      style={s.container}
-      contentContainerStyle={{ paddingBottom: 30 }}
-      showsVerticalScrollIndicator={false}
+  const openForm = () => setView("form");
+  const closeForm = () => {
+    if (editingPostId) resetForm();
+    setView("list");
+  };
+  const submitForm = async () => {
+    if (await handleSubmit()) setView("list");
+  };
+  const editPost = (post: MatchPost) => {
+    startEditPost(post);
+    setView("form");
+  };
+
+  // the phone's back button closes the form before it leaves the screen
+  useEffect(() => {
+    if (view !== "form") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeForm();
+      return true;
+    });
+    return () => sub.remove();
+  });
+
+  // your role and rank, shown on both views
+  const playingAs = (
+    <View style={s.playingAs}>
+      <RankLogo rank={userRank} size={34} />
+      <View style={{ flex: 1 }}>
+        <Text style={s.kicker}>PLAYING AS</Text>
+        <Text style={s.playingAsText} numberOfLines={1}>
+          {userRole || "No role set"} · {userRank || "No rank set"}
+        </Text>
+      </View>
+    </View>
+  );
+
+  const chip = (
+    label: string,
+    active: boolean,
+    onPress: () => void,
+    disabled = false
+  ) => (
+    <TouchableOpacity
+      key={label}
+      style={[s.chip, active && s.chipActive, disabled && { opacity: 0.35 }]}
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityState={{ selected: active, disabled }}
     >
-      {/* top bar */}
-      <View style={s.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={22} color={C.accent} />
-          <Text style={s.backTxt}>Back</Text>
-        </TouchableOpacity>
-        <Text style={s.title}>Matchmaking</Text>
-        <View style={{ width: 40 }} />
+      <Text style={[s.chipText, active && s.chipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+
+  const form = (
+    <>
+      <ScreenHeader
+        title={editingPostId ? "EDIT LOBBY" : "POST A LOBBY"}
+        back={closeForm}
+        noAlerts
+      />
+      {playingAs}
+      {!userRole && (
+        <Text style={s.warningText}>
+          Set your role in Settings → Edit profile so players know your lane.
+        </Text>
+      )}
+
+      <View>
+        <Text style={s.section}>ROLES NEEDED</Text>
+        <Text style={s.helperText}>Pick multiple roles, or choose “All roles”</Text>
+        <View style={s.chipRowWrap}>
+          {chip("All roles", isAllRoles, handleSelectAllRoles)}
+          {selectableRoles
+            .filter((r) => r !== "All roles")
+            .map((role) =>
+              chip(role, selectedRoles.includes(role), () => toggleRole(role), isAllRoles)
+            )}
+        </View>
       </View>
 
-      {loadingProfile ? (
-        <View style={{ marginTop: 20, alignItems: "center" }}>
-          <ActivityIndicator color={C.accent} />
-          <Text style={{ marginTop: 6, color: C.dim }}>
-            Loading your profile...
-          </Text>
-        </View>
-      ) : (
-        <>
-          {/* form card */}
-          <View style={s.card}>
-            <Text style={s.label}>Role preference</Text>
-            <Text style={s.helperText}>
-              Pick multiple roles, or choose “All roles”
-            </Text>
-
-            <View style={s.chipRowWrap}>
+      <View>
+        <Text style={s.section}>RANKS · {selectedRanks.length}/3</Text>
+        <Text style={s.helperText}>
+          {userRank
+            ? "You can pick up to 3 ranks. Ranks you can't queue with are greyed out."
+            : "Rank locked until profile is loaded"}
+        </Text>
+        <View style={s.rankGrid}>
+          {RANK_OPTIONS.map((rank) => {
+            const active = selectedRanks.includes(rank);
+            const locked = !userRank || !allowedRanksSet.has(rank);
+            const disableNew = !active && selectedRanks.length >= 3;
+            return (
               <TouchableOpacity
-                style={[s.chip, isAllRoles && s.chipActive]}
-                onPress={handleSelectAllRoles}
+                key={rank}
+                style={[s.rankTile, active && s.rankTileOn, (locked || disableNew) && { opacity: 0.35 }]}
+                disabled={locked || disableNew}
+                onPress={() => toggleRank(rank)}
+                accessibilityState={{ selected: active, disabled: locked || disableNew }}
               >
-                <Text
-                  style={[s.chipText, isAllRoles && s.chipTextActive]}
-                >
-                  All roles
+                <RankLogo rank={rank} size={32} />
+                <Text style={[s.rankName, active && { color: C.text }]} numberOfLines={1}>
+                  {rank}
                 </Text>
+                {locked ? (
+                  <Ionicons name="lock-closed" size={14} color={C.dim} />
+                ) : active ? (
+                  <Ionicons name="checkmark-circle" size={18} color={C.accent} />
+                ) : null}
               </TouchableOpacity>
+            );
+          })}
+        </View>
+        {showLimitWarning && (
+          <Text style={s.warningText}>
+            {userRank === "Epic"
+              ? "You only can play 10 games per day with Mythic / Mythicals."
+              : "You only can play 10 games per day with Epic."}
+          </Text>
+        )}
+      </View>
 
-              {selectableRoles
-                .filter((r) => r !== "All roles")
-                .map((role) => {
-                  const active = selectedRoles.includes(role);
+      <View>
+        <Text style={s.section}>ML LOBBY LINK (OPTIONAL)</Text>
+        <TextInput
+          style={s.input}
+          placeholder="paste your MLBB room link here"
+          placeholderTextColor={C.dim}
+          value={lobbyLink}
+          onChangeText={setLobbyLink}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
+
+      <View>
+        <Text style={s.section}>NOTE (OPTIONAL)</Text>
+        <TextInput
+          style={s.input}
+          placeholder="e.g. Play at 9pm, need mic"
+          placeholderTextColor={C.dim}
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+        />
+      </View>
+
+      <TouchableOpacity onPress={submitForm} disabled={creating} style={creating && { opacity: 0.6 }}>
+        <CutBox style={s.primaryBtn} cut={12} fill={C.primaryGradient}>
+          {creating ? (
+            <ActivityIndicator color={C.onAccent} />
+          ) : (
+            <Text style={s.primaryTxt}>{editingPostId ? "UPDATE LOBBY" : "POST LOBBY"}</Text>
+          )}
+        </CutBox>
+      </TouchableOpacity>
+
+      {editingPostId && (
+        <TouchableOpacity onPress={closeForm} style={{ alignSelf: "center", padding: 8 }}>
+          <Text style={{ color: C.dim, fontSize: 13 }}>Cancel editing</Text>
+        </TouchableOpacity>
+      )}
+    </>
+  );
+
+  const list = (
+    <>
+      <ScreenHeader title="MATCHMAKING" back />
+      <View style={s.topRow}>
+        {playingAs}
+        <TouchableOpacity onPress={openForm} accessibilityRole="button">
+          <CutBox style={s.postBtn} cut={12} fill={C.primaryGradient}>
+            <Ionicons name="add" size={18} color={C.onAccent} />
+            <Text style={s.postBtnTxt}>POST A LOBBY</Text>
+          </CutBox>
+        </TouchableOpacity>
+      </View>
+
+      <View>
+        <Text style={s.section}>LOBBIES THAT NEED</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {chip("All", !neededRoleFilter, () => setNeededRoleFilter(null))}
+          {ALL_ROLES.map((r) =>
+            chip(r, neededRoleFilter === r, () => setNeededRoleFilter(neededRoleFilter === r ? null : r))
+          )}
+        </ScrollView>
+      </View>
+
+      <Text style={s.section}>OPEN LOBBIES · {filteredPosts.length}</Text>
+
+      {loadingPosts ? (
+        <ActivityIndicator style={{ marginTop: 10 }} color={C.accent} />
+      ) : filteredPosts.length === 0 ? (
+        <Text style={{ color: C.dim }}>No compatible posts right now.</Text>
+      ) : (
+        filteredPosts.map((post) => {
+          const isOwner = user && post.ownerUid === user.uid;
+          const membersObj = post.members || {};
+          const membersArr: Member[] = Object.values(membersObj).sort((a, b) => {
+            if (a.uid === post.ownerUid) return -1;
+            if (b.uid === post.ownerUid) return 1;
+            return a.joinedAt - b.joinedAt;
+          });
+          const memberIds = Object.keys(membersObj);
+          const iAmMember = user ? !!membersObj[user.uid] : false;
+          const lobbyFull = memberIds.length >= 5;
+
+          // for button: is my role even requested by this post?
+          const postRequestsAll = post.roles.length === ALL_ROLES.length;
+          const myRoleRequested =
+            userRole && (postRequestsAll || post.roles.includes(userRole));
+
+          const roleTaken =
+            !!userRole &&
+            Object.values(membersObj).some((m) => m.role && m.role === userRole);
+
+          const canJoin = !lobbyFull && !roleTaken && myRoleRequested;
+
+          return (
+            <View key={post.id} style={s.postCard}>
+              <View style={s.postHead}>
+                <Text style={s.postOwner} numberOfLines={1}>
+                  {post.ownerName}
+                  <Text style={s.postCount}>  · {memberIds.length}/5</Text>
+                </Text>
+                <View style={s.postRanks}>
+                  {post.ranks && post.ranks.length > 0 ? (
+                    post.ranks.map((r) => (
+                      <View key={r} style={s.postRank}>
+                        <RankLogo rank={r} size={22} />
+                        {post.ranks.length === 1 && <Text style={s.postRankTxt}>{r}</Text>}
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={s.postRankTxt}>Any rank</Text>
+                  )}
+                </View>
+              </View>
+              {post.ranks && post.ranks.length > 1 && (
+                <Text style={s.postMeta}>Rank: {post.ranks.join(", ")}</Text>
+              )}
+              <Text style={s.postMeta}>
+                Needs:{" "}
+                <Text style={{ color: C.text }}>
+                  {post.roles.length === ALL_ROLES.length ? "All roles" : post.roles.join(", ")}
+                </Text>
+              </Text>
+              {!!post.notes && <Text style={s.postNotes}>{post.notes}</Text>}
+
+              {/* lobby slots */}
+              <View style={s.lobbyRow}>
+                {[0, 1, 2, 3, 4].map((slotIndex) => {
+                  const member = membersArr[slotIndex];
+                  if (member) {
+                    const isOwnerSlot = member.uid === post.ownerUid;
+                    return (
+                      <View key={slotIndex} style={s.lobbySlotFilled}>
+                        <RankLogo rank={member.rank} size={24} />
+                        <Text style={s.lobbyName} numberOfLines={1}>
+                          {member.name}
+                        </Text>
+                        <Text style={s.lobbySub} numberOfLines={1}>
+                          {member.role || "—"}
+                        </Text>
+                        {isOwner && !isOwnerSlot && (
+                          <TouchableOpacity
+                            onPress={() => kickMember(post, member.uid)}
+                            style={s.kickBtn}
+                            accessibilityLabel={`Remove ${member.name}`}
+                            hitSlop={8}
+                          >
+                            <Ionicons name="close" size={12} color={C.onDanger} />
+                          </TouchableOpacity>
+                        )}
+                        {isOwnerSlot && (
+                          <View style={s.ownerTag}>
+                            <Text style={s.ownerTagTxt}>HOST</Text>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  }
                   return (
-                    <TouchableOpacity
-                      key={role}
-                      style={[
-                        s.chip,
-                        active && s.chipActive,
-                        isAllRoles && { opacity: 0.35 },
-                      ]}
-                      disabled={isAllRoles}
-                      onPress={() => toggleRole(role)}
-                    >
-                      <Text
-                        style={[s.chipText, active && s.chipTextActive]}
-                      >
-                        {role}
-                      </Text>
-                    </TouchableOpacity>
+                    <View key={slotIndex} style={s.lobbySlotEmpty}>
+                      <Ionicons name="person-add-outline" size={18} color={C.dim} />
+                      <Text style={s.lobbySub}>open</Text>
+                    </View>
                   );
                 })}
-            </View>
+              </View>
 
-            {/* rank section */}
-            <Text style={[s.label, { marginTop: 16 }]}>
-              Rank preferences
-            </Text>
-            <Text style={s.helperText}>
-              {userRank
-                ? "You can pick up to 3 ranks"
-                : "Rank locked until profile is loaded"}
-            </Text>
-            <View style={s.chipRowWrap}>
-              {RANK_OPTIONS.map((rank) => {
-                const active = selectedRanks.includes(rank);
-                const locked =
-                  !userRank || !allowedRanksSet.has(rank);
-                const disableNew = !active && selectedRanks.length >= 3;
-                return (
-                  <TouchableOpacity
-                    key={rank}
-                    style={[
-                      s.chip,
-                      active && s.chipActive,
-                      (locked || disableNew) && { opacity: 0.35 },
-                    ]}
-                    disabled={locked || disableNew}
-                    onPress={() => toggleRank(rank)}
-                  >
-                    <Text
-                      style={[s.chipText, active && s.chipTextActive]}
-                    >
-                      {rank}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            {showLimitWarning && (
-              <Text style={s.warningText}>
-                {userRank === "Epic"
-                  ? "You only can play 10 games per day with Mythic / Mythicals."
-                  : "You only can play 10 games per day with Epic."}
-              </Text>
-            )}
+              {/* enter game / join buttons */}
+              <View style={s.footerRow}>
+                <TouchableOpacity style={s.chatBtn} onPress={() => openLobbyLink(post)}>
+                  <Ionicons name="game-controller-outline" size={16} color={C.accent} />
+                  <Text style={s.chatTxt}>ENTER GAME</Text>
+                </TouchableOpacity>
 
-            {/* lobby link */}
-            <Text style={[s.label, { marginTop: 16 }]}>
-              ML lobby link (optional)
-            </Text>
-            <TextInput
-              style={s.input}
-              placeholder="paste your MLBB room link here"
-              placeholderTextColor={C.dim}
-              value={lobbyLink}
-              onChangeText={setLobbyLink}
-            />
-
-            <Text style={[s.label, { marginTop: 16 }]}>
-              Notes (optional)
-            </Text>
-            <TextInput
-              style={s.input}
-              placeholder="e.g. Play at 9pm, need mic"
-              placeholderTextColor={C.dim}
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-            />
-
-            <TouchableOpacity
-              style={[s.primaryBtn, creating && { opacity: 0.6 }]}
-              onPress={handleSubmit}
-              disabled={creating}
-            >
-              {creating ? (
-                <ActivityIndicator color={C.onAccent} />
-              ) : (
-                <>
-                  <Ionicons name="add" size={16} color={C.onAccent} />
-                  <Text style={s.primaryTxt}>
-                    {editingPostId
-                      ? "Update matchmaking post"
-                      : "Create matchmaking post"}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            {editingPostId && (
-              <TouchableOpacity
-                onPress={resetForm}
-                style={{ marginTop: 10, alignSelf: "center" }}
-              >
-                <Text style={{ color: C.dim, fontSize: 12 }}>
-                  Cancel editing
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* role-needed filter */}
-          <Text style={s.sectionTitle}>Open matchmaking posts</Text>
-          <View style={[s.chipRowWrap, { marginBottom: 10 }]}>
-            <TouchableOpacity
-              style={[
-                s.chip,
-                !neededRoleFilter && { backgroundColor: C.accentFill },
-              ]}
-              onPress={() => setNeededRoleFilter(null)}
-            >
-              <Text
-                style={[
-                  s.chipText,
-                  !neededRoleFilter && { color: C.onAccent },
-                ]}
-              >
-                All
-              </Text>
-            </TouchableOpacity>
-            {ALL_ROLES.map((r) => (
-              <TouchableOpacity
-                key={r}
-                style={[
-                  s.chip,
-                  neededRoleFilter === r && { backgroundColor: C.accentFill },
-                ]}
-                onPress={() =>
-                  setNeededRoleFilter(neededRoleFilter === r ? null : r)
-                }
-              >
-                <Text
-                  style={[
-                    s.chipText,
-                    neededRoleFilter === r && { color: C.onAccent },
-                  ]}
-                >
-                  {r}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* list */}
-          {loadingPosts ? (
-            <ActivityIndicator style={{ marginTop: 10 }} color={C.accent} />
-          ) : filteredPosts.length === 0 ? (
-            <Text style={{ color: C.dim, marginTop: 6 }}>
-              No compatible posts right now.
-            </Text>
-          ) : (
-            filteredPosts.map((post) => {
-              const isOwner = user && post.ownerUid === user.uid;
-              const membersObj = post.members || {};
-              const membersArr: Member[] = Object.values(membersObj).sort(
-                (a, b) => {
-                  if (a.uid === post.ownerUid) return -1;
-                  if (b.uid === post.ownerUid) return 1;
-                  return a.joinedAt - b.joinedAt;
-                }
-              );
-              const memberIds = Object.keys(membersObj);
-              const iAmMember = user ? !!membersObj[user.uid] : false;
-              const lobbyFull = memberIds.length >= 5;
-
-              // for button: is my role even requested by this post?
-              const postRequestsAll =
-                post.roles.length === ALL_ROLES.length;
-              const myRoleRequested =
-                userRole &&
-                (postRequestsAll || post.roles.includes(userRole));
-
-              const roleTaken =
-                !!userRole &&
-                Object.values(membersObj).some(
-                  (m) => m.role && m.role === userRole
-                );
-
-              return (
-                <View key={post.id} style={s.postCard}>
-                  <Text style={s.postTitle}>
-                    {post.roles.length === ALL_ROLES.length
-                      ? "All roles"
-                      : post.roles.join(", ")}
-                  </Text>
-                  <Text style={s.postMeta}>
-                    {post.ranks && post.ranks.length > 0
-                      ? `Rank: ${post.ranks.join(", ")}`
-                      : "Rank: any"}
-                  </Text>
-                  {!!post.notes && (
-                    <Text style={s.postNotes}>{post.notes}</Text>
-                  )}
-                  <Text style={s.postOwner}>by {post.ownerName}</Text>
-                  <Text style={s.slotsText}>
-                    {memberIds.length}/5 players
-                  </Text>
-
-                  {/* lobby slots */}
-                  <View style={s.lobbyRow}>
-                    {[0, 1, 2, 3, 4].map((slotIndex) => {
-                      const member = membersArr[slotIndex];
-                      if (member) {
-                        const isOwnerSlot = member.uid === post.ownerUid;
-                        return (
-                          <View key={slotIndex} style={s.lobbySlotFilled}>
-                            <Text style={s.lobbyName} numberOfLines={1}>
-                              {member.name}
-                            </Text>
-                            <Text style={s.lobbySub}>
-                              {member.rank || "—"} | {member.role || "—"}
-                            </Text>
-                            {isOwner && !isOwnerSlot && (
-                              <TouchableOpacity
-                                onPress={() =>
-                                  kickMember(post, member.uid)
-                                }
-                                style={s.kickBtn}
-                              >
-                                <Ionicons
-                                  name="close"
-                                  size={14}
-                                  color={C.onDanger}
-                                />
-                              </TouchableOpacity>
-                            )}
-                            {isOwnerSlot && (
-                              <View style={s.ownerTag}>
-                                <Text style={s.ownerTagTxt}>Host</Text>
-                              </View>
-                            )}
-                          </View>
-                        );
-                      } else {
-                        return (
-                          <View
-                            key={slotIndex}
-                            style={s.lobbySlotEmpty}
-                          >
-                            <Ionicons
-                              name="person-add"
-                              size={20}
-                              color={C.dim}
-                            />
-                          </View>
-                        );
-                      }
-                    })}
-                  </View>
-
-                  {/* chat / join buttons */}
-                  <View style={s.footerRow}>
-                    <TouchableOpacity
-                      style={s.chatBtn}
-                      onPress={() => openLobbyLink(post)}
-                    >
-                      <Ionicons
-                        name="game-controller"
-                        size={14}
-                        color={C.accent}
-                      />
-                      <Text style={s.chatTxt}>Enter Game</Text>
+                {user ? (
+                  isCreator || isOwner ? (
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      {isOwner && (
+                        <TouchableOpacity style={s.ghostBtn} onPress={() => editPost(post)}>
+                          <Text style={s.ghostTxt}>EDIT</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity style={[s.ghostBtn, { borderColor: C.danger }]} onPress={() => deletePost(post)}>
+                        <Text style={[s.ghostTxt, { color: C.danger }]}>DELETE</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : iAmMember && !isOwner ? (
+                    <TouchableOpacity style={s.ghostBtn} onPress={() => leavePost(post)}>
+                      <Text style={s.ghostTxt}>LEAVE</Text>
                     </TouchableOpacity>
-
-                    {user ? (
-                      isCreator || isOwner ? (
-                        <TouchableOpacity
-                          style={[
-                            s.joinBtn,
-                            { backgroundColor: C.dangerBg, experimental_backgroundImage: undefined },
-                          ]}
-                          onPress={() => deletePost(post)}
-                        >
-                          <Text
-                            style={{
-                              color: C.danger,
-                              fontSize: 12.5,
-                              fontFamily: "Barlow_500Medium",
-                            }}
-                          >
-                            Delete
-                          </Text>
-                        </TouchableOpacity>
-                      ) : iAmMember && !isOwner ? (
-                        <TouchableOpacity
-                          style={s.joinBtn}
-                          onPress={() => leavePost(post)}
-                        >
-                          <Text style={s.joinTxt}>Leave</Text>
-                        </TouchableOpacity>
-                      ) : !iAmMember && !isOwner ? (
-                        <TouchableOpacity
-                          style={[
-                            s.joinBtn,
-                            (lobbyFull ||
-                              roleTaken ||
-                              !myRoleRequested) && {
-                              backgroundColor: C.cardAlt, experimental_backgroundImage: undefined,
-                            },
-                          ]}
-                          onPress={() => {
-                            if (
-                              !lobbyFull &&
-                              !roleTaken &&
-                              myRoleRequested
-                            ) {
-                              joinPost(post);
-                            }
-                          }}
-                        >
-                          <Text style={s.joinTxt}>
-                            {lobbyFull
-                              ? "Full"
-                              : !myRoleRequested
-                              ? "Not needed"
-                              : roleTaken
-                              ? "Role taken"
-                              : "Join"}
-                          </Text>
-                        </TouchableOpacity>
-                      ) : null
-                    ) : null}
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </>
+                  ) : !iAmMember && !isOwner ? (
+                    <TouchableOpacity
+                      style={[s.joinBtn, !canJoin && s.joinBtnOff]}
+                      onPress={() => {
+                        if (canJoin) {
+                          joinPost(post);
+                        }
+                      }}
+                    >
+                      <Text style={[s.joinTxt, !canJoin && { color: C.dim }]}>
+                        {lobbyFull
+                          ? "FULL"
+                          : !myRoleRequested
+                          ? "NOT NEEDED"
+                          : roleTaken
+                          ? "ROLE TAKEN"
+                          : `JOIN AS ${(userRole || "").toUpperCase()}`}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null
+                ) : null}
+              </View>
+            </View>
+          );
+        })
       )}
-    </ScrollView>
+    </>
+  );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={s.container}
+        contentContainerStyle={s.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {loadingProfile ? (
+          <>
+            <ScreenHeader title="MATCHMAKING" back />
+            <View style={{ marginTop: 20, alignItems: "center" }}>
+              <ActivityIndicator color={C.accent} />
+              <Text style={{ marginTop: 6, color: C.dim }}>Loading your profile...</Text>
+            </View>
+          </>
+        ) : view === "form" ? (
+          form
+        ) : (
+          list
+        )}
+      </ScrollView>
+      <BottomNav active="play" detail />
+    </View>
   );
 }
 
 const makeS = (C: Theme) =>
   StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "transparent",
-    paddingHorizontal: 18,
-  },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingTop: 16,
-    marginBottom: 14,
-  },
-  backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-  backTxt: { color: C.accent, fontFamily: "Barlow_500Medium" },
-  title: { fontSize: 18, fontFamily: "BarlowCondensed_700Bold", color: C.text },
-  card: {
-    backgroundColor: C.card,
-    borderRadius: 3,
-    padding: 16,
-    marginBottom: 16,
-  },
-  label: { fontSize: 12, color: C.text, fontFamily: "Barlow_500Medium" },
-  helperText: { fontSize: 11, color: C.dim, marginTop: 2 },
-  chipRowWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
-  },
-  chip: {
-    backgroundColor: C.cardAlt,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 3,
-  },
-  chipActive: {
-    backgroundColor: C.accentFill,
-  },
-  chipText: { fontSize: 12, color: C.text },
-  chipTextActive: { color: C.onAccent },
-  warningText: {
-    marginTop: 8,
-    fontSize: 11,
-    color: C.danger,
-  },
-  input: {
-    marginTop: 6,
-    backgroundColor: C.cardAlt,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: C.border,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: C.text,
-    minHeight: 44,
-  },
-  primaryBtn: {
-    marginTop: 16,
-    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
-    height: 42,
-    borderRadius: 3,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  primaryTxt: { color: C.onAccent, fontFamily: "Barlow_600SemiBold" },
-  sectionTitle: {
-    fontSize: 17,
-    fontFamily: "BarlowCondensed_700Bold",
-    color: C.text,
-    marginBottom: 6,
-  },
-  postCard: {
-    backgroundColor: C.card,
-    borderRadius: 3,
-    padding: 14,
-    marginBottom: 10,
-  },
-  postTitle: { fontSize: 14.5, fontFamily: "Barlow_600SemiBold", color: C.text },
-  postMeta: { fontSize: 12, color: C.dim, marginTop: 2 },
-  postNotes: { fontSize: 12.5, color: C.text, marginTop: 6 },
-  postOwner: { fontSize: 11, color: C.dim, marginTop: 6, marginBottom: 2 },
-  slotsText: {
-    fontSize: 11,
-    color: C.dim,
-    marginBottom: 4,
-  },
-  lobbyRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 6,
-    marginTop: 4,
-  },
-  lobbySlotFilled: {
-    flex: 1,
-    backgroundColor: C.accentSoft,
-    borderRadius: 3,
-    padding: 6,
-    position: "relative",
-    minHeight: 60,
-  },
-  lobbySlotEmpty: {
-    flex: 1,
-    backgroundColor: C.cardAlt,
-    borderRadius: 3,
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 60,
-  },
-  lobbyName: {
-    fontSize: 11.5,
-    fontFamily: "Barlow_600SemiBold",
-    color: C.text,
-  },
-  lobbySub: {
-    fontSize: 10,
-    color: C.dim,
-    marginTop: 2,
-  },
-  ownerTag: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    backgroundColor: C.accentFill,
-    borderRadius: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  ownerTagTxt: { color: C.onAccent, fontSize: 9 },
-  kickBtn: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    backgroundColor: C.danger,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  footerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 10,
-  },
-  chatBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  chatTxt: {
-    color: C.accent,
-    fontSize: 12,
-    fontFamily: "Barlow_500Medium",
-  },
-  joinBtn: {
-    backgroundColor: C.accentFill, experimental_backgroundImage: C.primaryCss,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 3,
-  },
-  joinTxt: { color: C.onAccent, fontSize: 12.5, fontFamily: "Barlow_500Medium" },
-});
+    container: { flex: 1, backgroundColor: "transparent" },
+    content: { padding: 18, paddingBottom: 32, gap: 14 },
+    section: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1, color: C.dim, marginBottom: 6 },
+    kicker: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.5, color: C.dim },
+    helperText: { fontSize: 12, color: C.dim, marginTop: -2, marginBottom: 8 },
+
+    topRow: { flexDirection: "row", gap: 10, alignItems: "stretch" },
+    playingAs: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    playingAsText: { fontFamily: fonts.bold, fontSize: 15, color: C.text },
+    postBtn: {
+      height: 60,
+      paddingHorizontal: 14,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    postBtnTxt: { fontFamily: fonts.bold, fontSize: 13, letterSpacing: 0.5, color: C.onAccent },
+
+    chipRowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      height: 36,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    chipActive: { backgroundColor: C.accentFill, borderColor: C.accentFill },
+    chipText: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.5, color: C.text },
+    chipTextActive: { color: C.onAccent },
+
+    rankGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    rankTile: {
+      width: "48.9%",
+      minHeight: 48,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 10,
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    rankTileOn: { backgroundColor: C.accentSoft, borderColor: C.accent },
+    rankName: { flex: 1, fontFamily: fonts.semibold, fontSize: 13, color: C.dim },
+    warningText: { marginTop: 8, fontSize: 12, color: C.danger },
+
+    input: {
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: C.text,
+      minHeight: 46,
+    },
+    primaryBtn: { height: 54, alignItems: "center", justifyContent: "center" },
+    primaryTxt: { fontFamily: fonts.bold, fontSize: 15, letterSpacing: 0.5, color: C.onAccent },
+
+    postCard: {
+      backgroundColor: C.card,
+      padding: 12,
+      gap: 6,
+      borderLeftWidth: 4,
+      borderLeftColor: C.accent,
+    },
+    postHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+    postOwner: { flex: 1, fontFamily: fonts.bold, fontSize: 15, color: C.text },
+    postCount: { fontFamily: fonts.medium, fontSize: 12, color: C.dim },
+    postRanks: { flexDirection: "row", alignItems: "center", gap: 2 },
+    postRank: { flexDirection: "row", alignItems: "center", gap: 4 },
+    postRankTxt: { fontFamily: fonts.bold, fontSize: 12, color: C.text },
+    postMeta: { fontSize: 12, color: C.dim },
+    postNotes: { fontSize: 13, color: C.text },
+
+    lobbyRow: { flexDirection: "row", gap: 6, marginTop: 4 },
+    lobbySlotFilled: {
+      flex: 1,
+      minHeight: 72,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+      padding: 4,
+      backgroundColor: C.cardAlt,
+    },
+    lobbySlotEmpty: {
+      flex: 1,
+      minHeight: 72,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 2,
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderColor: C.border,
+    },
+    lobbyName: { fontSize: 11.5, fontFamily: fonts.semibold, color: C.text },
+    lobbySub: { fontSize: 10, color: C.dim },
+    ownerTag: {
+      position: "absolute",
+      top: 2,
+      right: 2,
+      backgroundColor: C.accentFill,
+      paddingHorizontal: 4,
+      paddingVertical: 1,
+    },
+    ownerTagTxt: { color: C.onAccent, fontSize: 8, fontFamily: fonts.bold },
+    kickBtn: {
+      position: "absolute",
+      top: 2,
+      right: 2,
+      backgroundColor: C.danger,
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    footerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 6,
+    },
+    chatBtn: { flexDirection: "row", alignItems: "center", gap: 6, height: 38 },
+    chatTxt: { color: C.accent, fontSize: 12, fontFamily: fonts.bold, letterSpacing: 0.5 },
+    ghostBtn: {
+      height: 38,
+      justifyContent: "center",
+      paddingHorizontal: 12,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    ghostTxt: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.5, color: C.text },
+    joinBtn: {
+      height: 38,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      backgroundColor: C.accentFill,
+      experimental_backgroundImage: C.primaryCss,
+    },
+    joinBtnOff: { backgroundColor: C.cardAlt, experimental_backgroundImage: undefined },
+    joinTxt: { color: C.onAccent, fontSize: 12, fontFamily: fonts.bold, letterSpacing: 0.5 },
+  });

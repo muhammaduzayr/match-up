@@ -26,6 +26,7 @@ import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
 import { Theme, useStyles, useTheme } from "../theme";
 import { Text, TextInput } from "../components/ui/Text";
+import { RankLogo } from "../components/ui/RankLogo";
 
 const RANK_OPTIONS = [
   "",
@@ -459,21 +460,27 @@ export default function ProfileEdit() {
         />
 
         <Text style={[s.label, { marginTop: 16 }]}>Current ML rank</Text>
-        <View style={s.pickerWrap}>
-          <Picker style={{ color: C.text }} dropdownIconColor={C.accent} selectedValue={mlRank} onValueChange={setMlRank} enabled={!mlVerified}>
-            {RANK_OPTIONS.map((r) => (
-              <Picker.Item key={r} label={r || "Select rank"} value={r} />
-            ))}
-          </Picker>
+        <View style={[s.pickerWrap, { flexDirection: "row", alignItems: "center", paddingLeft: mlRank ? 8 : 0 }]}>
+          <RankLogo rank={mlRank} size={30} />
+          <View style={{ flex: 1 }}>
+            <Picker style={{ color: C.text }} dropdownIconColor={C.accent} selectedValue={mlRank} onValueChange={setMlRank} enabled={!mlVerified}>
+              {RANK_OPTIONS.map((r) => (
+                <Picker.Item key={r} label={r || "Select rank"} value={r} />
+              ))}
+            </Picker>
+          </View>
         </View>
 
         <Text style={[s.label, { marginTop: 16 }]}>Highest rank</Text>
-        <View style={s.pickerWrap}>
-          <Picker style={{ color: C.text }} dropdownIconColor={C.accent} selectedValue={highestRank} onValueChange={setHighestRank} enabled={!mlVerified}>
-            {RANK_OPTIONS.map((r) => (
-              <Picker.Item key={r} label={r || "Select highest rank"} value={r} />
-            ))}
-          </Picker>
+        <View style={[s.pickerWrap, { flexDirection: "row", alignItems: "center", paddingLeft: highestRank ? 8 : 0 }]}>
+          <RankLogo rank={highestRank} size={30} />
+          <View style={{ flex: 1 }}>
+            <Picker style={{ color: C.text }} dropdownIconColor={C.accent} selectedValue={highestRank} onValueChange={setHighestRank} enabled={!mlVerified}>
+              {RANK_OPTIONS.map((r) => (
+                <Picker.Item key={r} label={r || "Select highest rank"} value={r} />
+              ))}
+            </Picker>
+          </View>
         </View>
 
         <Text style={[s.label, { marginTop: 16 }]}>ML ID</Text>

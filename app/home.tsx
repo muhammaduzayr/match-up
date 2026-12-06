@@ -3,7 +3,6 @@ import React, { memo, useCallback, useEffect } from "react";
 import { View, StyleSheet, Pressable, FlatList, Image } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   ref,
   get,
@@ -14,27 +13,19 @@ import {
   DataSnapshot,
 } from "firebase/database";
 import { rtdb, auth } from "../firebaseConfig";
-import { useUnreadNotifications } from "../hooks/useUnreadNotifications";
-import { Theme, fonts, useStyles, useTheme, useThemePreference } from "../theme";
+import { Theme, fonts, useStyles, useTheme } from "../theme";
 import { Text } from "../components/ui/Text";
 import { CutBox } from "../components/ui/CutBox";
 import { useCached } from "../utils/useCached";
 import { LOCAL_HERO_ICONS } from "../utils/heroIcons";
+import { RANK_LOGOS } from "../utils/ranks";
+import { OrgSummary, findMyOrg, openMyProfile } from "../utils/myProfile";
+import { BottomNav } from "../components/ui/BottomNav";
+import { ScreenHeader } from "../components/ui/ScreenHeader";
 
 // Each post can carry a whole image, so only fetch the newest ones
 const FEED_LIMIT = 20;
 
-const RANK_LOGOS: Record<string, any> = {
-  Warrior: require("../assets/images/warrior.png"),
-  Elite: require("../assets/images/elite.png"),
-  Grandmaster: require("../assets/images/grandmaster.png"),
-  Epic: require("../assets/images/epic.png"),
-  Legend: require("../assets/images/legend.png"),
-  Mythic: require("../assets/images/mythic.png"),
-  "Mythical Honor": require("../assets/images/mythical-honor.png"),
-  "Mythical Glory": require("../assets/images/mythical-glory.png"),
-  "Mythical Immortal": require("../assets/images/mythical-immortal.png"),
-};
 
 type MetaHero = {
   name: string;
@@ -50,14 +41,6 @@ type PlayerSummary = {
   avatarUrl?: string;
 };
 
-type OrgSummary = {
-  key: string;
-  name: string;
-  logoUrl: string;
-  tag: string;
-  tier: string;
-  approved: boolean;
-};
 
 type ActivityPost = {
   id: string;
@@ -78,27 +61,6 @@ const DEFAULT_META: MetaHero[] = [
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-async function findMyOrg(uid: string): Promise<OrgSummary | null> {
-  const snap = await get(ref(rtdb, "orgDirectory"));
-  if (!snap.exists()) return null;
-  const all = snap.val() as Record<string, any>;
-  for (const k of Object.keys(all)) {
-    if (all[k]?.ownerUid === uid) {
-      const org = all[k] || {};
-      return {
-        key: k,
-        name: org.name ?? "",
-        logoUrl:
-          str(org.logoUrl) ||
-          (str(org.logoBase64) ? `data:image/jpeg;base64,${str(org.logoBase64)}` : ""),
-        tag: str(org.tag),
-        tier: str(org.tier),
-        approved: org.approved === true,
-      };
-    }
-  }
-  return null;
-}
 
 // helper to make role label nice
 const prettyRoleName = (key: string) => {
@@ -179,8 +141,6 @@ export default function Home() {
   const router = useRouter();
   const C = useTheme();
   const styles = useStyles(makeStyles);
-  const { setPreference, mode } = useThemePreference();
-  const unreadCount = useUnreadNotifications();
   const uid = auth.currentUser?.uid ?? "guest";
 
   // saved values show immediately, then get replaced by fresh ones
@@ -321,24 +281,8 @@ export default function Home() {
     [router]
   );
 
-  const routeToProfile = async () => {
-    const me = auth.currentUser?.uid;
-    if (!me) {
-      router.push("/loginpage");
-      return;
-    }
+  const routeToProfile = () => openMyProfile(router, undefined, org);
 
-    try {
-      const mine = org ?? (await findMyOrg(me));
-      if (mine) {
-        router.push({ pathname: "/org-profile", params: { orgKey: mine.key } });
-        return;
-      }
-    } catch (e) {
-      console.log("home: routeToProfile error", e);
-    }
-    router.push("/profile");
-  };
 
   // ----- top card values (organization or player) -----
   const name = org ? org.name || "Organization" : player?.displayName || "Player";
@@ -360,26 +304,7 @@ export default function Home() {
 
   const header = (
     <View style={styles.header}>
-      <View style={styles.topBar}>
-        <Text style={styles.logo}>
-          MATCH<Text style={styles.logoSlash}>//UP</Text>
-        </Text>
-        <Pressable
-          accessibilityLabel={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          onPress={() => setPreference(mode === "dark" ? "light" : "dark")}
-        >
-          <CutBox
-            style={styles.iconBtn}
-            cut={10}
-            corners={["tl", "br"]}
-            fill={C.card}
-            edge={C.border}
-            edgeWidth={1}
-          >
-            <Ionicons name={mode === "dark" ? "sunny" : "moon"} size={20} color={C.accent} />
-          </CutBox>
-        </Pressable>
-      </View>
+      <ScreenHeader title="MATCH" suffix="UP" />
 
       <Pressable onPress={routeToProfile}>
         <CutBox
@@ -427,27 +352,6 @@ export default function Home() {
         </CutBox>
       </Pressable>
 
-      <View style={styles.tiles}>
-        {(
-          [
-            ["TOURNAMENTS", "trophy-outline", "/tournaments"],
-            ["SCRIMS", "sword-cross", "/scrim"],
-            ["NEWS", "newspaper-variant-outline", "/news"],
-          ] as const
-        ).map(([label, icon, path]) => (
-          <Pressable
-            key={label}
-            onPress={() => router.push(path)}
-            style={({ pressed }) => [{ flex: 1 }, pressed && styles.pressed]}
-          >
-            <LinearGradient colors={C.tileGradient} style={styles.tile}>
-              <MaterialCommunityIcons name={icon} size={28} color={C.accent} />
-              <Text style={styles.tileLabel}>{label}</Text>
-            </LinearGradient>
-          </Pressable>
-        ))}
-      </View>
-
       <SectionTitle title="META HEROES" right="TODAY" />
       <FlatList
         horizontal
@@ -481,26 +385,6 @@ export default function Home() {
     </View>
   );
 
-  const tab = (
-    label: string,
-    icon: keyof typeof Ionicons.glyphMap,
-    onPress?: () => void,
-    active?: boolean,
-    badge?: number
-  ) => (
-    <Pressable style={styles.tab} onPress={onPress}>
-      <View>
-        <Ionicons name={icon} size={22} color={active ? C.accent : C.dim} />
-        {!!badge && (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text>
-          </View>
-        )}
-      </View>
-      <Text style={[styles.tabLabel, active && { color: C.accent }]}>{label}</Text>
-    </Pressable>
-  );
-
   return (
     <View style={{ flex: 1 }}>
       <FlatList
@@ -521,48 +405,30 @@ export default function Home() {
         windowSize={7}
       />
 
-      {/* Bottom navigation bar */}
-      <View style={styles.bottomBar}>
-        {tab("HOME", "home", undefined, true)}
-        {tab("SQUADS", "people-outline", () => router.push("/group"))}
-        <Pressable
-          accessibilityLabel="New post"
-          onPress={() => router.push("/create-post")}
-          style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
-        >
-          <CutBox
-            style={styles.fab}
-            cut={14}
-            corners={["tl", "br"]}
-            fill={C.primaryGradient}
-          >
-            <Ionicons name="add" size={32} color={C.onAccent} />
-          </CutBox>
-        </Pressable>
-        {tab(
-          "ALERTS",
-          "notifications-outline",
-          () => router.push("/alerts"),
-          false,
-          unreadCount
-        )}
-        {tab("PROFILE", "person-outline", routeToProfile)}
-      </View>
+      {/* New post */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New post"
+        onPress={() => router.push("/create-post")}
+        style={({ pressed }) => [styles.fabWrap, pressed && styles.pressed]}
+      >
+        <CutBox style={styles.fab} cut={14} corners={["tl", "br"]} fill={C.primaryGradient}>
+          <Ionicons name="add" size={32} color={C.onAccent} />
+        </CutBox>
+      </Pressable>
+
+      <BottomNav active="home" />
     </View>
   );
 }
 
 const makeStyles = (C: Theme) =>
   StyleSheet.create({
-    content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 24, gap: 10 },
+    content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 96, gap: 10 },
     header: { gap: 14, marginBottom: 4 },
     center: { alignItems: "center", justifyContent: "center" },
     pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
 
-    topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-    logo: { fontFamily: fonts.titleItalic, fontSize: 28 },
-    logoSlash: { color: C.accent },
-    iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 
     playerCard: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16 },
     picture: { width: 76, height: 76, borderRadius: 8, backgroundColor: C.cardAlt },
@@ -597,16 +463,6 @@ const makeStyles = (C: Theme) =>
     ctaTitle: { fontFamily: fonts.titleItalic, fontSize: 27, color: C.onAccent },
     ctaSub: { fontFamily: fonts.semibold, fontSize: 12, color: C.onAccent },
 
-    tiles: { flexDirection: "row", gap: 8 },
-    tile: {
-      height: 84,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      borderTopWidth: 2,
-      borderTopColor: C.accent,
-    },
-    tileLabel: { fontFamily: fonts.heading, fontSize: 15 },
 
     sectionRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     sectionTitle: { fontFamily: fonts.titleItalic, fontSize: 18 },
@@ -642,28 +498,6 @@ const makeStyles = (C: Theme) =>
     postFooter: { paddingVertical: 4 },
     postFooterText: { fontFamily: fonts.semibold, fontSize: 13, color: C.accent },
 
-    bottomBar: {
-      height: 76,
-      flexDirection: "row",
-      alignItems: "center",
-      backgroundColor: C.card,
-      borderTopWidth: 1,
-      borderTopColor: C.border,
-    },
-    tab: { flex: 1, height: 64, alignItems: "center", justifyContent: "center", gap: 2 },
-    tabLabel: { fontFamily: fonts.heading, fontSize: 13, color: C.dim },
+    fabWrap: { position: "absolute", right: 18, bottom: 68 + 14 },
     fab: { width: 58, height: 58, alignItems: "center", justifyContent: "center" },
-    badge: {
-      position: "absolute",
-      top: -4,
-      right: -8,
-      minWidth: 15,
-      height: 15,
-      borderRadius: 8,
-      backgroundColor: C.danger,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: 3,
-    },
-    badgeText: { fontFamily: fonts.bold, fontSize: 9, color: C.onDanger },
   });

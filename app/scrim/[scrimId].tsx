@@ -18,6 +18,8 @@ import {
 } from "../../utils/notifications";
 import { Theme, useStyles, useTheme } from "../../theme";
 import { Text } from "../../components/ui/Text";
+import { RankLogo } from "../../components/ui/RankLogo";
+import { rankIn } from "../../utils/ranks";
 
 type ScrimData = {
   ownerSquadId: string;
@@ -368,7 +370,10 @@ export default function ScrimDetailScreen() {
             </View>
             <View style={styles.metaItem}>
               <Text style={styles.metaLabel}>Rank</Text>
-              <Text style={styles.metaValue}>{scrim.rankRequirement}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <RankLogo rank={rankIn(scrim.rankRequirement)} size={24} />
+                <Text style={[styles.metaValue, { flexShrink: 1 }]}>{scrim.rankRequirement}</Text>
+              </View>
             </View>
           </View>
 

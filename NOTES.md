@@ -23,6 +23,7 @@ Last updated: 2026-12-06
   - Play (`app/play.tsx`) holds Matchmaking, Scrims and Tournaments. Settings (`app/settings.tsx`) holds edit profile, change password, System/Light/Dark, help, feedback and log out, for players and org owners. Profile pages no longer repeat them.
   - Matchmaking is one screen with two views: the lobby list and the Post a Lobby form. Lobby rules (allowed ranks, 3 ranks max, warnings) are unchanged. Owners can now edit their lobby.
   - App logo is "Link": two cut-corner links locked together, lime and cyan (`components/ui/Logo`). The icon, Android icon, splash and favicon in `assets/` are made from the same shapes. Welcome, log in, sign up and the organization screens share `components/ui/Auth`.
+  - The welcome screen is a scrolling landing page. Its moving background (`components/ui/WelcomeBackground`) is tilted rows of the bundled hero portraits plus two drifting glows, built with the core Animated API. It stays still when the phone has Reduce Motion on. A real video would need `expo-video` and a clip we are allowed to use.
   - Rank logos come from `utils/ranks.ts` and `components/ui/RankLogo`. Master has no logo file yet, so it shows a dashed circle. Add `assets/images/master.png` and put it in `RANK_LOGOS`.
 
 ## Admin website

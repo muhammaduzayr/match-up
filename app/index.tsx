@@ -1,12 +1,16 @@
 // app/index.tsx
 import React from "react";
-import { View, StyleSheet, Dimensions } from "react-native";
+import { View, StyleSheet, Dimensions, ScrollView } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../hooks/useAuth";
 import { useRouter } from "expo-router";
 import { Theme, useStyles, useTheme } from "../theme";
 import { Text } from "../components/ui/Text";
 import { Logo } from "../components/ui/Logo";
 import { PrimaryButton, SecondaryButton, TextLink } from "../components/ui/Auth";
+import { CutBox } from "../components/ui/CutBox";
+import { RankLogo } from "../components/ui/RankLogo";
+import { WelcomeBackground } from "../components/ui/WelcomeBackground";
 
 const { height } = Dimensions.get("window");
 
@@ -23,74 +27,161 @@ export default function IndexScreen() {
     }
   }, [loading, user, router]);
 
-  const points = [
-    ["Fill a 5-stack for ranked in minutes", C.primaryGradient[0]],
-    ["Scrims and tournaments for your squad", C.primaryGradient[1]],
-    ["MPL MY teams and the latest MLBB news", C.primaryGradient[2]],
+  const features = [
+    {
+      icon: "game-controller-outline",
+      title: "MATCHMAKING",
+      text: "Post a lobby with the roles and ranks you need, or jump into one that needs you.",
+    },
+    {
+      icon: "people-outline",
+      title: "SQUADS",
+      text: "Build your squad, and follow every MPL MY pro team with its roster and results.",
+    },
+    {
+      icon: "trophy-outline",
+      title: "SCRIMS & TOURNAMENTS",
+      text: "Book practice matches against other squads and enter brackets run by organisations.",
+    },
+    {
+      icon: "newspaper-outline",
+      title: "NEWS & META",
+      text: "MLBB news from trusted sites, the hero tier list and today's meta picks.",
+    },
   ] as const;
 
-  return (
-    <View style={s.container}>
-      {/* faint mark behind the hero */}
-      <View style={s.watermark} pointerEvents="none">
-        <Logo size={330} />
-      </View>
+  const ranks = ["Warrior", "Elite", "Grandmaster", "Epic", "Legend", "Mythic", "Mythical Honor", "Mythical Glory", "Mythical Immortal"];
 
-      <View style={s.hero}>
-        <Logo size={96} />
-        <Text style={s.title}>
-          MATCH<Text style={s.titleAccent}>//UP</Text>
-        </Text>
-        <Text style={s.subtitle}>
-          Compete, connect, and climb to the top of the leaderboard.
-        </Text>
-        <View style={s.points}>
-          {points.map(([label, color]) => (
-            <View key={label} style={s.point}>
-              <View style={[s.dot, { backgroundColor: color }]} />
-              <Text style={s.pointTxt}>{label}</Text>
-            </View>
-          ))}
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
+      {/* hero: fills the first screen, moving background behind it */}
+      <View style={[s.hero, { minHeight: height - 40 }]}>
+        <WelcomeBackground />
+        <View style={s.heroBody}>
+          <Logo size={84} />
+          <Text style={s.title}>
+            MATCH<Text style={s.titleAccent}>//UP</Text>
+          </Text>
+          <Text style={s.subtitle}>
+            Compete, connect, and climb to the top of the leaderboard.
+          </Text>
+        </View>
+        <View style={s.actions}>
+          <PrimaryButton label="GET STARTED" onPress={() => router.push("/signuppage")} />
+          <SecondaryButton label="I already have an account" onPress={() => router.push("/loginpage")} />
+          <View style={s.more}>
+            <Text style={s.moreTxt}>SEE WHAT'S INSIDE</Text>
+            <Ionicons name="chevron-down" size={18} color={C.dim} />
+          </View>
         </View>
       </View>
 
-      <View style={s.actions}>
-        <PrimaryButton label="GET STARTED" onPress={() => router.push("/signuppage")} />
-        <SecondaryButton label="I already have an account" onPress={() => router.push("/loginpage")} />
+      {/* what the app does */}
+      <View style={s.section}>
+        <Text style={s.h2}>
+          WHAT YOU CAN DO<Text style={s.titleAccent}>//</Text>
+        </Text>
+        {features.map((f) => (
+          <View key={f.title} style={s.feature}>
+            <View style={s.featureIcon}>
+              <Ionicons name={f.icon} size={24} color={C.accent} />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={s.featureTitle}>{f.title}</Text>
+              <Text style={s.featureTxt}>{f.text}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+
+      {/* every rank is welcome */}
+      <View style={s.section}>
+        <Text style={s.h2}>
+          EVERY RANK<Text style={s.titleAccent}>//</Text>
+        </Text>
+        <Text style={s.featureTxt}>
+          From Warrior to Mythical Immortal, lobbies only show players you can queue with.
+        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.ranks}>
+          {ranks.map((r) => (
+            <View key={r} style={s.rank}>
+              <RankLogo rank={r} size={52} />
+              <Text style={s.rankTxt} numberOfLines={2}>{r}</Text>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* last call */}
+      <View style={s.section}>
+        <CutBox style={s.cta} cut={20} corners={["tl", "br"]} fill={C.cardGradient} edge={C.edgeGradient}>
+          <Text style={s.h2}>
+            READY TO QUEUE<Text style={s.titleAccent}>?</Text>
+          </Text>
+          <Text style={s.featureTxt}>Make an account in a minute and find your five-stack tonight.</Text>
+          <PrimaryButton label="CREATE ACCOUNT" onPress={() => router.push("/signuppage")} />
+          <TextLink label="Running a team? Register your organization" onPress={() => router.push("/org-register")} />
+        </CutBox>
         <View style={s.footer}>
           <TextLink label="Help & FAQs" onPress={() => router.push("/help")} />
           <Text style={s.version}>Version 1.1.1</Text>
         </View>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const makeS = (C: Theme) =>
   StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: "transparent",
-      paddingHorizontal: 22,
-      paddingBottom: 18,
-      overflow: "hidden",
-    },
-    watermark: { position: "absolute", right: -90, top: height * 0.08, opacity: 0.07 },
-    hero: { flex: 1, justifyContent: "center", gap: 14 },
+    hero: { overflow: "hidden", justifyContent: "space-between", paddingHorizontal: 22, paddingBottom: 18 },
+    heroBody: { flex: 1, justifyContent: "center", gap: 14, paddingTop: 40 },
     title: {
-      fontSize: 54,
-      lineHeight: 56,
+      fontSize: 56,
+      lineHeight: 58,
       fontFamily: "BarlowCondensed_800ExtraBold_Italic",
       color: C.text,
-      marginTop: 8,
+      marginTop: 6,
     },
     titleAccent: { color: C.accent },
-    subtitle: { fontSize: 17, lineHeight: 24, color: C.dim, maxWidth: 300 },
-    points: { gap: 10, marginTop: 8 },
-    point: { flexDirection: "row", alignItems: "center", gap: 10 },
-    dot: { width: 8, height: 8 },
-    pointTxt: { fontFamily: "Barlow_600SemiBold", fontSize: 14, color: C.text },
+    subtitle: { fontSize: 17, lineHeight: 24, color: C.text, maxWidth: 300 },
     actions: { gap: 12 },
-    footer: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
+    more: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, marginTop: 6 },
+    moreTxt: { fontFamily: "Barlow_700Bold", fontSize: 12, letterSpacing: 1, color: C.dim },
+
+    section: { paddingHorizontal: 22, paddingTop: 28, gap: 12 },
+    h2: { fontFamily: "BarlowCondensed_800ExtraBold_Italic", fontSize: 30, color: C.text },
+    feature: {
+      flexDirection: "row",
+      gap: 14,
+      padding: 14,
+      backgroundColor: C.card,
+      borderLeftWidth: 3,
+      borderLeftColor: C.accent,
+    },
+    featureIcon: {
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: C.accentSoft,
+    },
+    featureTitle: { fontFamily: "BarlowCondensed_700Bold", fontSize: 18, color: C.text },
+    featureTxt: { fontSize: 14, lineHeight: 20, color: C.dim },
+
+    ranks: { gap: 8, paddingVertical: 4 },
+    rank: {
+      width: 84,
+      alignItems: "center",
+      gap: 6,
+      paddingVertical: 10,
+      paddingHorizontal: 4,
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.border,
+    },
+    rankTxt: { fontFamily: "Barlow_600SemiBold", fontSize: 11, textAlign: "center", color: C.text },
+
+    cta: { padding: 18, gap: 12 },
+    footer: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
     version: { fontSize: 12, color: C.dim },
   });

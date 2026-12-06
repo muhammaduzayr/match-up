@@ -23,6 +23,7 @@
 
     "profiles": {
       ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
+      ".indexOn": ["verifiedMlId"],
       "$uid": {
         ".read": "auth != null && !root.child('bannedUsers').child(auth.uid).exists()",
         ".write": "auth != null && auth.uid === $uid && !root.child('bannedUsers').child(auth.uid).exists()",
@@ -46,6 +47,8 @@
         "detectedMlId": {
           ".validate": "newData.val() === data.val()"
         },
+        "mlId": { ".validate": "newData.isString() && newData.val().length <= 20 && (!newData.parent().child('mlServerId').isString() || !root.child('mlClaims').child(newData.val() + '_' + newData.parent().child('mlServerId').val()).exists() || root.child('mlClaims').child(newData.val() + '_' + newData.parent().child('mlServerId').val()).child('uid').val() === $uid)" },
+        "mlServerId": { ".validate": "newData.isString() && newData.val().length <= 10 && (!newData.parent().child('mlId').isString() || !root.child('mlClaims').child(newData.parent().child('mlId').val() + '_' + newData.val()).exists() || root.child('mlClaims').child(newData.parent().child('mlId').val() + '_' + newData.val()).child('uid').val() === $uid)" },
         "displayName": { ".validate": "newData.isString() && newData.val().length <= 60" },
         "bio": { ".validate": "newData.isString() && newData.val().length <= 1000" },
         "avatarUrl": { ".validate": "newData.isString() && newData.val().length <= 1000000" }
@@ -55,6 +58,7 @@
     "mlClaims": {
       ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
       "$key": {
+        ".read": "auth != null",
         ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"
       }
     },

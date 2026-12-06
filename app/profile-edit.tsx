@@ -21,6 +21,7 @@ import {
   cleanMlInput,
   isValidMlId,
   isValidServerId,
+  mlKey,
 } from "../utils/mlVerification";
 import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
@@ -169,11 +170,14 @@ export default function ProfileEdit() {
       console.log("vision server response:", data);
 
       // The server saves the result itself; save the ID and server it checked
-      // so the profile matches what was verified
-      await update(dbRef(rtdb, `profiles/${user.uid}`), {
-        mlId: typedId,
-        mlServerId: typedServer,
-      });
+      // so the profile matches what was verified. An ID another account has
+      // verified can't be saved (database rules), so skip it then.
+      if (data.reason !== "claimed") {
+        await update(dbRef(rtdb, `profiles/${user.uid}`), {
+          mlId: typedId,
+          mlServerId: typedServer,
+        });
+      }
       const fresh = await get(dbRef(rtdb, `profiles/${user.uid}`));
       setBadge(getMlBadge(fresh.val()));
 
@@ -354,6 +358,24 @@ export default function ProfileEdit() {
       Alert.alert("Please wait", "Your profile is still loading.");
       return;
     }
+    // One ML account per app account: an ID another account has verified
+    // can't be used here (the database rules refuse it too).
+    const { mlId: cleanId, serverId: cleanServer } = cleanMlInput(mlId, mlServerId);
+    if (cleanId && cleanServer) {
+      try {
+        const holder = (await get(dbRef(rtdb, `mlClaims/${mlKey(cleanId, cleanServer)}`))).val() as { uid?: string } | null;
+        if (holder?.uid && holder.uid !== user.uid) {
+          Alert.alert(
+            "ML ID already in use",
+            `ML ID ${cleanId} (${cleanServer}) is already verified by another account. ` +
+              "Each ML account can only be linked to one Match-Up account. If it's yours, use Owner verified below."
+          );
+          return;
+        }
+      } catch (e) {
+        console.log("mlClaims check error:", e);
+      }
+    }
     setSaving(true);
     try {
       // update (not set) so server-owned fields like mlVerified are kept
@@ -361,8 +383,8 @@ export default function ProfileEdit() {
         displayName,
         mlRank,
         highestRank,
-        mlId,
-        mlServerId,
+        mlId: cleanId,
+        mlServerId: cleanServer,
         squad,
         bio,
         avatarUrl,

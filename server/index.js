@@ -481,6 +481,20 @@ app.post("/verifyMlId", requireUser, async (req, res) => {
 
     // One ML account per app account. Only the server and the admin write mlClaims.
     const key = `${mlId}_${serverId}`;
+
+    // Accounts verified before mlClaims existed have no claim yet. If another
+    // account already verified this ID, record the claim for them first, so a
+    // newer account can't take it over.
+    if (!(await db.ref(`mlClaims/${key}`).get()).exists()) {
+      const sameId = (await db.ref("profiles").orderByChild("verifiedMlId").equalTo(mlId).get()).val() || {};
+      const earlier = Object.entries(sameId).find(
+        ([otherUid, p]) => otherUid !== uid && p.mlVerified === true && p.verifiedServerId === serverId
+      );
+      if (earlier) {
+        await db.ref(`mlClaims/${key}`).transaction((cur) => cur || { uid: earlier[0], level: "screenshot", at: Date.now() });
+      }
+    }
+
     const claim = await db.ref(`mlClaims/${key}`).transaction((cur) => {
       if (cur && cur.uid !== uid) return; // someone else holds it: leave as is
       return cur || { uid, level: "screenshot", at: Date.now() };

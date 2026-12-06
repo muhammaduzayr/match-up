@@ -60,9 +60,12 @@ export default function IndexScreen() {
         <WelcomeBackground />
         <View style={s.heroBody}>
           <Logo size={180} />
-          <Text style={s.title}>
-            MATCH<Text style={s.titleAccent}>//UP</Text>
-          </Text>
+          {/* two pieces side by side: as one nested line, Android measured the
+              italic font too narrow and wrapped "UP" out of sight */}
+          <View style={s.titleRow} accessible accessibilityRole="header" accessibilityLabel="Match-Up">
+            <Text style={s.title} numberOfLines={1}>MATCH</Text>
+            <Text style={[s.title, s.titleAccent]} numberOfLines={1}>//UP</Text>
+          </View>
           <Text style={s.subtitle}>
             Compete, connect, and climb to the top of the leaderboard.
           </Text>
@@ -141,9 +144,9 @@ const makeS = (C: Theme) =>
       lineHeight: 40,
       fontFamily: "BarlowCondensed_800ExtraBold_Italic",
       color: C.text,
-      textAlign: "center",
-      marginTop: -24,
+      paddingRight: 4, // room for the italic overhang
     },
+    titleRow: { flexDirection: "row", justifyContent: "center", marginTop: -24 },
     titleAccent: { color: C.accent },
     subtitle: { fontSize: 16, lineHeight: 23, color: C.text, maxWidth: 300, textAlign: "center" },
     actions: { gap: 12 },

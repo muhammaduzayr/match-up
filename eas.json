@@ -12,10 +12,12 @@
       "env": {
         "EXPO_PUBLIC_SERVER_URL": "https://matchup-server.onrender.com"
       },
-      "autoIncrement": true
+      "autoIncrement": true,
+      "channel": "preview"
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "channel": "production"
     }
   },
   "submit": {

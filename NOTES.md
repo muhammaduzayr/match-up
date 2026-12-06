@@ -128,6 +128,10 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 
 - 2026-12-05: the screenshot server keeps each player's latest ML screenshot (about 80 KB) and a close-up of the ID line in `mlScreenshots/<uid>`, readable only by the creator. Admin website **Verifications** tab shows them with Remove badge and Delete screenshot. Needs the server redeployed (push to the branch Render uses) and the rules published.
 
+- 2026-12-07: one ML account per app account, enforced in three places. The screenshot server records a claim for an older verified holder before letting anyone else verify that ID (accounts verified before claims existed had none). The database rules refuse saving an ML ID and server pair another account has claimed, and let signed-in users read a single `mlClaims/<id>_<server>` (not the list). The profile screen checks first and explains. Tested in the database emulator (10 checks). Needs the rules published and the server redeployed.
+- 2026-12-07: app updates without a new APK (EAS Update, `expo-updates`). Builds from 1.0.2 build 3 on listen on the `preview` channel. Publish a JavaScript, screen or picture change with `npm run publish-update -- --message "what changed"`; phones download it when the app opens and use it the next time it starts. A new APK is still needed when a native package is added or the app version changes (`runtimeVersion` follows the app version).
+- 2026-12-07: welcome title draws MATCH and //UP as two pieces; as one nested line Android wrapped "UP" out of sight.
+
 ## Still to improve
 - Email verification is sent but not required.
 - Teammate ratings and a report button (not built).

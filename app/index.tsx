@@ -11,6 +11,7 @@ import { PrimaryButton, SecondaryButton, TextLink } from "../components/ui/Auth"
 import { CutBox } from "../components/ui/CutBox";
 import { RankLogo } from "../components/ui/RankLogo";
 import { WelcomeBackground } from "../components/ui/WelcomeBackground";
+import Constants from "expo-constants";
 
 const { height } = Dimensions.get("window");
 
@@ -124,7 +125,7 @@ export default function IndexScreen() {
         </CutBox>
         <View style={s.footer}>
           <TextLink label="Help & FAQs" onPress={() => router.push("/help")} />
-          <Text style={s.version}>Version 1.1.1</Text>
+          <Text style={s.version}>Version {Constants.expoConfig?.version}</Text>
         </View>
       </View>
     </ScrollView>

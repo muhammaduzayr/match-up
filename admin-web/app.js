@@ -9,6 +9,7 @@ import {
   getDatabase, connectDatabaseEmulator, ref, get, set, update, remove, push, onValue,
   query, orderByKey, orderByChild, limitToLast,
 } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-database.js";
+import { SURVEY_QUESTIONS } from "./survey-questions.js";
 
 // ?emulator on localhost points at the local test emulators instead of the real project
 const emulator = location.hostname === "localhost" && location.search.includes("emulator");
@@ -147,6 +148,7 @@ function startWatching() {
   watch("admins", ref(db, "adminRoles"));
   watch("contact", ref(db, "appConfig"));
   watch("feedback", ref(db, "feedback"));
+  watch("survey", ref(db, "surveyResponses"));
   watch("screens", query(ref(db, "mlScreenshots"), orderByChild("at"), limitToLast(50)));
   watch("posts", latest("activityPosts"));
   watch("lobbies", ref(db, "matchmaking/posts"));
@@ -530,6 +532,79 @@ function feedbackPage(view) {
   };
 }
 
+// ---------- page: survey ----------
+// "storeClient" is how Expo reports Expo Go
+const runtimeLabel = (r) => (r === "storeClient" ? "Expo Go" : r ? "installed app" : "");
+
+// one readable line per answer; grids give one line per statement
+function answerLines(answers = {}) {
+  const lines = [];
+  for (const q of SURVEY_QUESTIONS) {
+    const a = answers[q.id];
+    if (a === undefined) continue;
+    if (q.rows) q.rows.forEach((r, i) => a[`r${i}`] && lines.push(`${q.title} · ${r}: ${a[`r${i}`]}`));
+    else lines.push(`${q.title}: ${Array.isArray(a) ? a.join("; ") : typeof a === "object" ? Object.values(a).join("; ") : a}`);
+  }
+  return lines;
+}
+
+function surveyCsv(list) {
+  const head = ["Name", "User ID", "Sent", "Device", "App version", "Installed as", "Survey version"];
+  const cols = [];
+  for (const q of SURVEY_QUESTIONS) {
+    if (q.rows) q.rows.forEach((r, i) => cols.push([`${q.id} ${q.title}: ${r}`, (a) => a?.[q.id]?.[`r${i}`]]));
+    else cols.push([`${q.id} ${q.title}`, (a) => {
+      const v = a?.[q.id];
+      return Array.isArray(v) ? v.join("; ") : v && typeof v === "object" ? Object.values(v).join("; ") : v;
+    }]);
+  }
+  const cell = (v) => {
+    const t = v === undefined || v === null ? "" : String(v);
+    // a leading = + - @ would run as a formula in a spreadsheet
+    const safe = /^[=+\-@]/.test(t) ? `'${t}` : t;
+    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const rows = list.map(([uid, r]) => [
+    r.name, uid, r.updatedAt ? new Date(r.updatedAt).toISOString() : "", r.device, r.appVersion,
+    runtimeLabel(r.runtime), r.surveyVersion, ...cols.map(([, get]) => get(r.answers)),
+  ]);
+  return [[...head, ...cols.map(([h]) => h)], ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+}
+
+function surveyPage(view) {
+  const tools = el("div", { className: "actions" });
+  const box = el("div");
+  view.append(card("Tester survey", "Answers from the app's tester survey (Send feedback, then Take the tester survey). One response per tester; testers can change theirs later.", tools, box));
+
+  return function draw() {
+    const list = entries(data.survey).sort(([, a], [, b]) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    tools.replaceChildren(
+      el("p", { className: "meta", textContent: `${list.length} ${list.length === 1 ? "response" : "responses"}` }),
+      button("Download CSV", "primary", () => {
+        const blob = new Blob(["\ufeff" + surveyCsv(list)], { type: "text/csv;charset=utf-8" });
+        const a = el("a", { href: URL.createObjectURL(blob), download: `match-up-survey-${new Date().toISOString().slice(0, 10)}.csv` });
+        a.click();
+        URL.revokeObjectURL(a.href);
+      })
+    );
+    fill(box,
+      list.map(([uid, r]) => {
+        const details = el("details", {},
+          el("summary", { textContent: "Answers" }),
+          ...answerLines(r.answers).map((t) => el("p", { className: "meta", textContent: t })));
+        const item = row(
+          [r.name || "Unnamed", el("span", { className: "tag", textContent: r.surveyVersion || "" })],
+          [[when(r.updatedAt), r.device, r.appVersion && `v${r.appVersion}`, runtimeLabel(r.runtime)].filter(Boolean).join(" · ")],
+          [button("Delete", "danger", (b) => {
+            if (confirm("Delete this survey response?")) act(b, "Deleted.", () => remove(ref(db, `surveyResponses/${uid}`)));
+          })]);
+        item.querySelector(".info").append(details);
+        return item;
+      }),
+      "No survey answers yet.");
+  };
+}
+
 // ---------- tabs ----------
 const TABS = [
   { id: "approve", label: "To approve", page: approvalsPage, creatorOnly: true, count: () => pendingOrgs().length + ownerRequests().length },
@@ -537,6 +612,7 @@ const TABS = [
   { id: "content", label: "Content", page: contentPage, creatorOnly: true },
   { id: "verify", label: "Verifications", page: verificationsPage, creatorOnly: true, count: () => entries(data.screens).filter(([, s]) => s.result !== "checked").length },
   { id: "feedback", label: "Feedback", page: feedbackPage, creatorOnly: true, count: () => newFeedback().length },
+  { id: "survey", label: "Survey", page: surveyPage, creatorOnly: true },
   { id: "news", label: "News", page: newsPage },
   { id: "meta", label: "Meta heroes", page: metaPage },
 ];

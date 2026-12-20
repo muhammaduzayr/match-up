@@ -91,6 +91,30 @@
       }
     },
 
+    "surveyResponses": {
+      ".read": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (root.child('adminRoles').child(auth.uid).child('role').val() === 'creator' || (auth.uid === $uid && !root.child('bannedUsers').child(auth.uid).exists()))",
+        ".validate": "newData.hasChildren(['uid', 'surveyVersion', 'answers', 'createdAt']) || !newData.exists()",
+        "uid": { ".validate": "newData.val() === $uid" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "surveyVersion": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "device": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "appVersion": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "runtime": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "answers": {
+          "$q": {
+            ".validate": "$q.length <= 5 && (newData.isString() ? newData.val().length <= 2000 : (newData.isNumber() || newData.hasChildren()))",
+            "$part": { ".validate": "$part.length <= 4 && newData.isString() && newData.val().length <= 300" }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
     "appConfig": {
       ".read": "auth != null",
       ".write": "auth != null && root.child('adminRoles').child(auth.uid).child('role').val() === 'creator'"

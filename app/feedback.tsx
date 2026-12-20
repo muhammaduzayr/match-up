@@ -1,6 +1,6 @@
 // app/feedback.tsx
 // Testers send bugs and ideas here; they show up on the admin website.
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { View, ScrollView, Pressable, StyleSheet, Alert, Platform, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -29,6 +29,15 @@ export default function Feedback() {
   const [type, setType] = useState<FeedbackType>("bug");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  // whether this tester already sent the survey (null while checking)
+  const [surveyDone, setSurveyDone] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    get(ref(rtdb, `surveyResponses/${user.uid}/updatedAt`))
+      .then((snap) => setSurveyDone(snap.exists()))
+      .catch(() => setSurveyDone(false));
+  }, [user]);
 
   const send = async () => {
     if (!user) return;
@@ -71,6 +80,27 @@ export default function Feedback() {
 
       <Text style={styles.title}>SEND FEEDBACK</Text>
       <Text style={styles.hint}>Found a problem or have an idea? Tell us. Every message is read.</Text>
+
+      {!!user && (
+        <Pressable
+          style={styles.survey}
+          accessibilityRole="button"
+          onPress={() => router.push("/survey")}
+        >
+          <Ionicons name="clipboard-outline" size={24} color={C.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.surveyTitle}>
+              {surveyDone ? "Change your survey answers" : "Take the tester survey"}
+            </Text>
+            <Text style={styles.hint}>
+              {surveyDone
+                ? "Thanks for answering. You can update your answers at any time."
+                : "About 10 minutes: matchmaking, each feature and how the app feels."}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.dim} />
+        </Pressable>
+      )}
 
       <Text style={styles.label}>What is it about?</Text>
       <View style={styles.types}>
@@ -135,6 +165,17 @@ const makeStyles = (C: Theme) =>
     title: { fontFamily: fonts.titleItalic, fontSize: 32 },
     hint: { fontSize: 13, color: C.dim, lineHeight: 18 },
     label: { fontFamily: fonts.semibold, fontSize: 14, marginTop: 8 },
+    survey: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 14,
+      marginTop: 6,
+      backgroundColor: C.card,
+      borderWidth: 1,
+      borderColor: C.accent,
+    },
+    surveyTitle: { fontFamily: fonts.heading, fontSize: 18 },
     types: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     type: {
       minHeight: 44,

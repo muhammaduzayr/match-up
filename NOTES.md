@@ -1,6 +1,6 @@
 # Match-Up project notes
 
-Last updated: 2026-12-06
+Last updated: 2026-12-20
 
 ## Setup
 - Expo SDK 58, React Native 0.88. Needs Node 22.13+ or 24.3+. This PC has Node 26.13.1 (updated 2026-11-28).
@@ -133,6 +133,8 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
 - 2026-12-07: app updates without a new APK (EAS Update, `expo-updates`). Builds from 1.0.2 build 3 on listen on the `preview` channel. Publish a JavaScript, screen or picture change with `npm run publish-update -- --message "what changed"`; phones download it when the app opens and use it the next time it starts. A new APK is still needed when a native package is added or the app version changes (`runtimeVersion` follows the app version).
 - 2026-12-07: welcome title draws MATCH and //UP as two pieces; as one nested line Android wrapped "UP" out of sight.
 
+- 2026-12-20: tester survey inside the app (`app/survey.tsx`), opened from a card at the top of Send feedback. 33 questions in 9 sections, one section per page, most of them on matchmaking; the questions are in `utils/uatSurvey.ts` (`SURVEY_VERSION` marks which version a tester answered). Testers who didn't use an organisation account skip that section. Answers are kept on the phone as a draft until sent, then saved to `surveyResponses/<uid>` with the phone type, app version and whether it ran in Expo Go; testers can reopen and change their answers. Admin website: new **Survey** tab lists responses and downloads them as a CSV. Rules for `surveyResponses` tested in the database emulator (19 checks, all passed); the screen was syntax-checked but not run on a phone. `tools/uat/create-survey-form.gs` now builds the same survey as a Google Form (36 questions, the 3 the app records itself included).
+
 ## Still to improve
 - Email verification is sent but not required.
 - Teammate ratings and a report button (not built).
@@ -147,7 +149,7 @@ Updated 2026-12-06.
 - [ ] Publish the latest `database.rules.json` (Firebase console → Realtime Database → Rules). The Feedback and Verifications tabs need it.
 - [ ] On the admin website (`npm run admin`), approve your real organisations under **To approve**; they show as pending until you do.
 - [ ] On the same tab, save your in-game name and ID under **Owner checks**, so players know where to send codes.
-- [ ] Make the survey: paste `tools/uat/create-survey-form.gs` into script.google.com and run it.
+- [ ] The tester survey is in the app (Send feedback > Take the tester survey). Publish the database rules first (it saves to `surveyResponses`), then send it to phones with `npm run publish-update -- --message "Tester survey"`. A Google Form copy is optional: paste `tools/uat/create-survey-form.gs` into script.google.com and run it.
 - [ ] Fill in the tester guide's square brackets (dates, iPhone session, contact, survey link): https://claude.ai/artifact/6U4DDyhYwWvQbM16sXGywR
 - [ ] Install the Android build yourself and try the screenshot check on mobile data.
 - [ ] Try the screenshot check with real screenshots from several phones.

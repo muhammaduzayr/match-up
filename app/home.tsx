@@ -17,20 +17,15 @@ import { Theme, fonts, useStyles, useTheme } from "../theme";
 import { Text } from "../components/ui/Text";
 import { CutBox } from "../components/ui/CutBox";
 import { useCached } from "../utils/useCached";
-import { LOCAL_HERO_ICONS } from "../utils/heroIcons";
 import { RANK_LOGOS } from "../utils/ranks";
 import { OrgSummary, findMyOrg, openMyProfile } from "../utils/myProfile";
 import { BottomNav } from "../components/ui/BottomNav";
+import { MetaHero, MetaStrip } from "../components/MetaStrip";
 import { ScreenHeader } from "../components/ui/ScreenHeader";
 
 // Each post can carry a whole image, so only fetch the newest ones
 const FEED_LIMIT = 20;
 
-
-type MetaHero = {
-  name: string;
-  role: string;
-};
 
 type PlayerSummary = {
   displayName: string;
@@ -73,10 +68,13 @@ const prettyRoleName = (key: string) => {
   return key;
 };
 
-const heroIcon = (name: string) => {
-  // file names: "Chang'e" -> change, "X.Borg" -> x-borg, "Yu Zhong" -> yu-zhong
-  const key = name.toLowerCase().replace(/['’]/g, "").replace(/[.\s]+/g, "-");
-  return LOCAL_HERO_ICONS[key];
+// short names, so two lanes fit on one hero card
+const SHORT_ROLE: Record<string, string> = {
+  Jungler: "Jungle",
+  Roamer: "Roam",
+  Midlaner: "Mid",
+  Explaner: "Exp",
+  Goldlaner: "Gold",
 };
 
 const getAuthorTag = (post: ActivityPost) => {
@@ -126,13 +124,25 @@ const PostCard = memo(function PostCard({
   );
 });
 
-function SectionTitle({ title, right }: { title: string; right?: string }) {
+function SectionTitle({
+  title,
+  right,
+  onPress,
+}: {
+  title: string;
+  right?: string;
+  onPress?: () => void;
+}) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.sectionRow}>
       <Text style={styles.sectionTitle}>{title}</Text>
       <View style={styles.sectionLine} />
-      {!!right && <Text style={styles.sectionRight}>{right}</Text>}
+      {!!right && (
+        <Pressable accessibilityRole="button" onPress={onPress} hitSlop={14}>
+          <Text style={styles.sectionRight}>{right}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -209,6 +219,7 @@ export default function Home() {
         const data = snap.val() as {
           roles?: Record<string, string[]>;
           heroes?: string[];
+          order?: string[];
         };
 
         const collected: MetaHero[] = [];
@@ -218,12 +229,22 @@ export default function Home() {
           Object.entries(data.roles).forEach(([roleKey, heroList]) => {
             if (Array.isArray(heroList)) {
               heroList.forEach((hero) => {
-                if (str(hero)) {
-                  collected.push({ name: str(hero), role: prettyRoleName(roleKey) });
-                }
+                const name = str(hero);
+                if (!name) return;
+                const role = prettyRoleName(roleKey);
+                // a hero played in two lanes gets one card naming both
+                const same = collected.find((h) => h.name === name);
+                if (same) same.role = `${SHORT_ROLE[same.role] ?? same.role} / ${SHORT_ROLE[role] ?? role}`;
+                else collected.push({ name, role });
               });
             }
           });
+        }
+
+        // the automatic list comes with its ranking, best hero first
+        const { order } = data;
+        if (Array.isArray(order)) {
+          collected.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
         }
 
         // old fallback format: heroes: [...]
@@ -352,33 +373,10 @@ export default function Home() {
         </CutBox>
       </Pressable>
 
-      <SectionTitle title="META HEROES" right="TODAY" />
-      <FlatList
-        horizontal
-        data={metaHeroes}
-        keyExtractor={(h, i) => `${h.name}-${i}`}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-        renderItem={({ item }) => {
-          const icon = heroIcon(item.name);
-          return (
-            <View style={styles.hero}>
-              {icon ? (
-                <Image source={icon} style={styles.heroImage} />
-              ) : (
-                <View style={[styles.heroImage, styles.center]}>
-                  <Ionicons name="person" size={28} color={C.dim} />
-                </View>
-              )}
-              <View style={styles.heroText}>
-                <Text style={styles.heroName} numberOfLines={1}>
-                  {item.name.toUpperCase()}
-                </Text>
-                <Text style={styles.heroRole}>{item.role}</Text>
-              </View>
-            </View>
-          );
-        }}
+      <SectionTitle title="META HEROES" right="SEE ALL" onPress={() => router.push("/meta")} />
+      <MetaStrip
+        heroes={metaHeroes}
+        onOpen={(hero) => router.push({ pathname: "/meta", params: { hero } })}
       />
 
       <SectionTitle title="ACTIVITY" />
@@ -468,17 +466,6 @@ const makeStyles = (C: Theme) =>
     sectionTitle: { fontFamily: fonts.titleItalic, fontSize: 18 },
     sectionLine: { flex: 1, height: 1, backgroundColor: C.border },
     sectionRight: { fontFamily: fonts.semibold, fontSize: 12, color: C.accent },
-
-    hero: {
-      width: 84,
-      backgroundColor: C.card,
-      borderBottomWidth: 3,
-      borderBottomColor: C.accent,
-    },
-    heroImage: { width: 84, height: 84, backgroundColor: C.cardAlt },
-    heroText: { paddingHorizontal: 6, paddingVertical: 4 },
-    heroName: { fontFamily: fonts.heading, fontSize: 14 },
-    heroRole: { fontSize: 11, color: C.dim },
 
     empty: { color: C.dim, fontSize: 13 },
     post: { backgroundColor: C.card, padding: 14, gap: 10 },

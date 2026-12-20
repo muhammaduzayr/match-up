@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 20
 
-      # the sync tool has its own deps (firebase-admin, cheerio, puppeteer),
+      # the sync tool has its own deps (firebase-admin, cheerio),
       # so the whole Expo app doesn't need installing
       - name: Install news-sync dependencies
         run: |

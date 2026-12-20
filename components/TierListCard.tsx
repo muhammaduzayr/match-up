@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { Theme, useStyles, useTheme } from "../theme";
 import { Text } from "../components/ui/Text";
+import { TIER_COLORS } from "../utils/heroMeta";
 
 type TierMap = {
   [tier: string]: string[];
@@ -16,16 +17,7 @@ interface TierListCardProps {
   tiers: TierMap;
 }
 
-const tierOrder = ["SS", "S", "A", "B", "C", "D"];
-
-const tierColors: Record<string, string> = {
-  SS: "#FFB400", // gold
-  S: "#FF6B6B",  // red
-  A: "#AE63FF",  // purple
-  B: "#4EA8DE",  // blue
-  C: "#6C757D",  // grey
-  D: "#ADB5BD",  // light grey
-};
+const tierOrder = ["S+", "SS", "S", "A", "B", "C", "D"];
 
 const TierListCard: React.FC<TierListCardProps> = ({ tiers }) => {
   const C = useTheme();
@@ -49,7 +41,7 @@ const TierListCard: React.FC<TierListCardProps> = ({ tiers }) => {
               <View
                 style={[
                   styles.tierBadge,
-                  { backgroundColor: tierColors[tierKey] || C.cardAlt },
+                  { backgroundColor: TIER_COLORS[tierKey] || C.cardAlt },
                 ]}
               >
                 <Text style={styles.tierBadgeText}>{tierKey}</Text>

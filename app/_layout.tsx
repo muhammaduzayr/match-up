@@ -113,6 +113,7 @@ function AppStack() {
           <Stack.Screen name="help" />
           <Stack.Screen name="feedback" />
           <Stack.Screen name="survey" />
+          <Stack.Screen name="meta" />
 
           {/* org */}
           <Stack.Screen name="org-profile" />

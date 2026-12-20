@@ -252,6 +252,7 @@ export default function AdminScreen() {
       setSavingMeta(true);
       await set(ref(rtdb, "metaHeroes/current"), {
         roles,
+        mode: "manual", // the sync leaves an admin's own list alone
         updatedAt: Date.now(),
         updatedBy: uid,
       });

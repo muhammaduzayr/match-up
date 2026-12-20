@@ -72,6 +72,7 @@ function startWatching() {
   const latest = (path) => query(ref(db, path), orderByKey(), limitToLast(50));
   watch("news", latest("mplUpdates"));
   watch("meta", ref(db, "metaHeroes/current"));
+  watch("metaLive", ref(db, "metaHeroes/live"));
   if (role !== "creator") return;
   watch("orgs", ref(db, "orgDirectory"));
   watch("ownerRequests", ref(db, "ownerRequests"));
@@ -341,7 +342,26 @@ function metaPage(view) {
   const inputs = Object.fromEntries(ROLES.map(([key]) => [key, el("input", { placeholder: "Hero names, separated by commas" })]));
   const save = el("button", { type: "submit", className: "primary", textContent: "Save" });
   const form = el("form", { className: "form" }, ...ROLES.map(([key, label]) => el("label", {}, label, inputs[key])), save);
-  view.append(card("", "", form));
+  const state = el("p", { className: "hint" });
+  const automatic = button("Use the automatic list", "", (b) =>
+    act(b, "Home now shows the S+ and S heroes.", async () => {
+      await set(ref(db, "metaHeroes/current"), { ...topHeroes(), mode: "auto", updatedAt: Date.now(), updatedBy: me.uid });
+      edited = false;
+      refreshView();
+    }));
+  view.append(
+    card("On the Home screen", "", state, el("div", { className: "form" }, automatic)),
+    card("Choose your own list", "Saving turns the automatic list off until you switch it back on.", form));
+
+  // the S+ and S heroes of each lane, the same way the sync picks them (topByRole in hero-meta.js)
+  const LANE_OF = { jungler: "Jungle", roamer: "Roam", midlaner: "Mid", explaner: "Exp", goldlaner: "Gold" };
+  const topHeroes = () => {
+    const top = (data.metaLive?.heroes || []).filter((h) => h.tier === "S+" || h.tier === "S");
+    return {
+      roles: Object.fromEntries(ROLES.map(([key]) => [key, top.filter((h) => h.lanes?.includes(LANE_OF[key])).map((h) => h.name)])),
+      order: top.map((h) => h.name),
+    };
+  };
 
   let edited = false;
   form.addEventListener("input", () => (edited = true));
@@ -351,12 +371,17 @@ function metaPage(view) {
       ROLES.map(([key]) => [key, inputs[key].value.split(",").map((h) => h.trim()).filter(Boolean)]));
     if (!Object.values(roles).some((list) => list.length)) return toast("Enter at least one hero.");
     act(save, "Meta heroes saved.", async () => {
-      await set(ref(db, "metaHeroes/current"), { roles, updatedAt: Date.now(), updatedBy: me.uid });
+      await set(ref(db, "metaHeroes/current"), { roles, mode: "manual", updatedAt: Date.now(), updatedBy: me.uid });
       edited = false;
     });
   });
 
   return () => {
+    const manual = data.meta?.mode !== "auto";
+    state.textContent = manual
+      ? `Your own list, saved ${when(data.meta?.updatedAt)}.`
+      : `Automatic: every S+ and S hero${data.metaLive?.patch ? ` in patch ${data.metaLive.patch}` : ""}. Updated ${when(data.meta.updatedAt)}.`;
+    automatic.hidden = !manual || !data.metaLive?.heroes;
     if (edited) return; // don't overwrite what is being typed
     for (const [key] of ROLES) inputs[key].value = (data.meta?.roles?.[key] || []).join(", ");
   };
@@ -475,7 +500,7 @@ const TABS = [
   { id: "users", group: "Community", label: "Users", hint: "Banned users are signed out and can't post or change anything.", page: usersPage, creatorOnly: true },
   { id: "content", group: "Community", label: "Content", hint: "Delete anything that breaks the rules. Newest first.", page: contentPage, creatorOnly: true },
   { id: "news", group: "Publish", label: "News", hint: "Appears in the app under MLBB News.", page: newsPage },
-  { id: "meta", group: "Publish", label: "Meta heroes", hint: "Today's meta heroes, shown on the app's Home screen.", page: metaPage },
+  { id: "meta", group: "Publish", label: "Meta heroes", hint: "The moving row of heroes on the app's Home screen. Tapping one opens the tier list and patch notes.", page: metaPage },
 ];
 const allowedTabs = () => TABS.filter((t) => role === "creator" || !t.creatorOnly);
 

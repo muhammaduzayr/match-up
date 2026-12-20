@@ -1,7 +1,7 @@
 // tools/mlbb-news-sync/sync-mlbb-news.js
 import admin from "firebase-admin";
 import * as cheerio from "cheerio";
-import puppeteer from "puppeteer";
+import { fetchHeroMeta, tierListNews, topByRole } from "./hero-meta.js";
 
 // ---- Polyfill File (for extra safety on Node 20) ----
 if (typeof globalThis.File === "undefined") {
@@ -18,7 +18,7 @@ if (typeof globalThis.File === "undefined") {
 const DRY_RUN = process.argv.includes("--dry-run");
 
 // The tier list always lives at this one key and is overwritten each run
-const TIERLIST_KEY = "tierlist-mlbb-gg";
+const TIERLIST_KEY = "tierlist-mlbbdex";
 
 // ---- 1. Firebase Admin init ----
 let db = null;
@@ -197,124 +197,40 @@ async function fetchTournamentNews() {
 }
 
 // ---------------------------------------------------------------------
-// 3. MLBB.GG – Hero tier list using Puppeteer (real browser DOM)
+// 3. Merge + dedupe + push to RTDB (news, and hero tiers + patch notes from hero-meta.js)
 // ---------------------------------------------------------------------
-async function fetchMlbbGgTierList() {
-  const url = "https://mlbb.gg/tierlist";
-  console.log("[sync] fetching hero tier list from mlbb.gg with Puppeteer:", url);
-
-  const browser = await puppeteer.launch({
-    headless: "new",
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
-  });
-
-  try {
-    const page = await browser.newPage();
-
-    await page.goto(url, {
-      waitUntil: "networkidle0",
-      timeout: 60000,
-    });
-
-    // Each tier row is: <div><div><h2>Tier SS</h2></div> ...hero name cells... </div>
-    await page.waitForFunction(
-      () =>
-        [...document.querySelectorAll("h2")].some((h) =>
-          /^Tier (SS|S|A|B|C|D)$/.test((h.textContent || "").trim())
-        ),
-      { timeout: 15000 }
-    );
-
-    const tiers = await page.evaluate(() => {
-      const tiers = {};
-      const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
-
-      for (const h2 of document.querySelectorAll("h2")) {
-        const m = clean(h2.textContent).match(/^Tier (SS|S|A|B|C|D)$/);
-        if (!m) continue;
-        const labelBox = h2.parentElement;
-        const row = labelBox?.parentElement;
-        if (!row) continue;
-
-        // hero names are the leaf text elements in the row, outside the label
-        const heroSet = new Set();
-        for (const el of row.querySelectorAll("*")) {
-          if (labelBox.contains(el) || el.children.length) continue;
-          const txt = clean(el.textContent);
-          if (txt && txt.length <= 30 && /^[A-Z]/.test(txt)) heroSet.add(txt);
-        }
-        if (heroSet.size) tiers[m[1]] = Array.from(heroSet);
-      }
-
-      return tiers;
-    });
-
-    const tierKeys = Object.keys(tiers);
-    if (!tierKeys.length) {
-      console.log("[sync] mlbb.gg tier parsing produced 0 tiers");
-      return [];
-    }
-
-    console.log(
-      `[sync] mlbb.gg tier list parsed: ${tierKeys.length} tiers (${tierKeys.join(
-        ", "
-      )})`
-    );
-
-    const summaryParts = [];
-    const order = ["SS", "S", "A", "B", "C", "D"];
-    for (const key of tierKeys.sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
-      const heroes = tiers[key];
-      if (!heroes || !heroes.length) continue;
-      summaryParts.push(
-        `${key} Tier: ${heroes
-          .slice(0, 8)
-          .join(", ")}${heroes.length > 8 ? "…" : ""}`
-      );
-    }
-
-    const body =
-      summaryParts.join(" | ") ||
-      "Current MLBB hero tier list from mlbb.gg. Open the link for full details.";
-
-    const item = {
-      title: "Hero Tier List (mlbb.gg latest)",
-      body,
-      url,
-      createdAt: Date.now(),
-      source: "mlbb-gg",
-      type: "tierlist",
-      tiers,
-    };
-
-    return [item];
-  } catch (err) {
-    console.error("[sync] mlbb.gg tierlist fetch error inside function:", err);
-    return [];
-  } finally {
-    await browser.close();
+async function saveHeroMeta(meta) {
+  await db.ref("metaHeroes").update(meta);
+  await db.ref(`mplUpdates/${TIERLIST_KEY}`).set(tierListNews(meta.live));
+  // Home shows the S+ and S heroes, unless an admin chose their own list
+  const current = db.ref("metaHeroes/current");
+  if ((await current.child("mode").once("value")).val() === "manual") {
+    console.log("[sync] Home keeps the admin's own meta heroes");
+  } else {
+    await current.set({ ...topByRole(meta.live), mode: "auto", updatedAt: Date.now(), updatedBy: "system-auto" });
   }
+  console.log(`[sync] saved ${meta.live.heroes.length} heroes and ${meta.patchList.length} patches (newest official ${meta.live.patch})`);
 }
 
-// ---------------------------------------------------------------------
-// 4. Merge + dedupe + push to RTDB (news + mlbb.gg tier list)
-// ---------------------------------------------------------------------
 async function syncNews() {
-  console.log("[sync] starting MLBB news sync (trusted news sites + mlbb.gg tier list)…");
+  console.log("[sync] starting MLBB news sync (trusted news sites + MLBBDex heroes and patches)…");
 
-  const [newsItems, tierItems] = await Promise.all([
+  let metaError = null;
+  const [newsItems, meta] = await Promise.all([
     fetchTournamentNews().catch((err) => {
       console.error("[sync] tournament news fetch error:", err.message);
       return [];
     }),
-    fetchMlbbGgTierList().catch((err) => {
-      console.error("[sync] mlbb.gg tierlist fetch error:", err.message);
-      return [];
+    fetchHeroMeta().catch((err) => {
+      console.error("[sync] hero tiers and patch notes error:", err.message);
+      metaError = err;
+      return null;
     }),
   ]);
 
   if (DRY_RUN) {
-    console.log(JSON.stringify({ newsItems, tierItems }, null, 2));
+    console.log(JSON.stringify({ newsItems, meta }, null, 2));
+    if (metaError) throw metaError;
     return;
   }
 
@@ -337,7 +253,7 @@ async function syncNews() {
   let untrusted = 0;
   for (const [key, v] of Object.entries(existing || {})) {
     if (v?.type === "test" || v?.source === "debug") cleanup[key] = null;
-    if (tierItems.length && v?.type === "tierlist" && key !== TIERLIST_KEY) {
+    if (meta && v?.type === "tierlist" && key !== TIERLIST_KEY) {
       cleanup[key] = null;
     }
     const autoNews =
@@ -360,21 +276,7 @@ async function syncNews() {
     );
   }
 
-  // Tier list: overwrite in place so it actually refreshes
-  for (const item of tierItems) {
-    await updatesRef.child(TIERLIST_KEY).set({
-      title: item.title,
-      body: item.body,
-      url: item.url,
-      createdAt: item.createdAt,
-      source: item.source,
-      type: item.type,
-      tiers: item.tiers || null,
-      createdBy: "system-auto",
-      createdByRole: "mplAdmin",
-    });
-    console.log("[sync] tier list updated");
-  }
+  if (meta) await saveHeroMeta(meta);
 
   // News: dedupe by URL and title
   const existingUrls = new Set(
@@ -420,9 +322,11 @@ async function syncNews() {
 
   // Nothing parsed at all: fail the run so it shows up in GitHub Actions,
   // instead of posting a placeholder into the live feed
-  if (newsItems.length === 0 && tierItems.length === 0) {
-    throw new Error("no news or tier list items could be parsed");
+  if (newsItems.length === 0 && !meta) {
+    throw new Error("no news, hero tiers or patch notes could be read");
   }
+  // The app keeps showing the last good tier list, but the run is marked as failed
+  if (metaError) throw metaError;
 }
 
 syncNews()

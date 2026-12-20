@@ -8,7 +8,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "admin": "node admin-web/serve.js",
-    "publish-update": "npx eas-cli update --channel preview --platform android"
+    "publish-update": "npx eas-cli update --channel preview --platform android --environment development"
   },
   "dependencies": {
     "@expo-google-fonts/barlow": "^0.4.1",

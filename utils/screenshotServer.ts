@@ -3,12 +3,14 @@
 import Constants from "expo-constants";
 import type { User } from "firebase/auth";
 
-// EXPO_PUBLIC_SERVER_URL (in .env) is for a hosted server. Without it, use the
-// computer running Expo: its address is known, even after the Wi-Fi changes it.
+// EXPO_PUBLIC_SERVER_URL (in .env) picks the server. Without it, an installed app uses the
+// hosted server (`eas update` doesn't read .env), and development uses the computer running
+// Expo: its address is known, even after the Wi-Fi changes it.
+const HOSTED_SERVER = "https://matchup-server.onrender.com";
 const devHost = Constants.expoConfig?.hostUri?.split(":")[0];
 export const SERVER_BASE =
   process.env.EXPO_PUBLIC_SERVER_URL?.replace(/\/+$/, "") ||
-  `http://${devHost || "localhost"}:3000`;
+  (__DEV__ ? `http://${devHost || "localhost"}:3000` : HOSTED_SERVER);
 
 const hosted = SERVER_BASE.startsWith("https://");
 

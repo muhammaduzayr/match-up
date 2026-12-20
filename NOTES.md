@@ -31,7 +31,7 @@ npm start
 ### Send changes to testers
 Update without a new APK (JavaScript, screen or picture changes):
 ```powershell
-npx eas-cli update --channel preview --platform android --message "what changed"
+npx eas-cli update --channel preview --platform android --environment development --message "what changed"
 ```
 New APK (native package added or app version changed, about 20 minutes):
 ```powershell
@@ -207,6 +207,7 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
   - Home: the meta heroes row shows every S+ and S hero, best first, and moves by itself (`components/MetaStrip.tsx`). It waits after a touch and stays still with Reduce Motion on. Tapping a hero or SEE ALL opens `app/meta.tsx`: tier list by lane, and patch notes with buffs, nerfs, adjustments, new heroes and other changes.
   - Admin website, Meta heroes: saving your own list (`mode: "manual"`) stops the automatic one until "Use the automatic list" is pressed.
   - Heroes without a picture in `assets/hero-icons` (Hirara, Marcel, Sora, Vale, Dori) load theirs from mlbbdex.com.
+- 2026-12-20: `eas update` does not read `.env`, so updates published before the meta heroes one pointed ML ID checks at `localhost`. Installed apps now always fall back to the Render server (`utils/screenshotServer.ts`).
 
 ## Still to improve
 - Email verification is sent but not required.

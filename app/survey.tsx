@@ -4,7 +4,7 @@
 // surveyResponses/<uid>, one response per tester, which they can come back and change.
 // The questions are in utils/uatSurvey.ts. The admin website's Survey tab shows the answers.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, ScrollView, Pressable, StyleSheet, Alert, Platform, ActivityIndicator } from "react-native";
+import { View, ScrollView, type ScrollViewInstance, Pressable, StyleSheet, Alert, Platform, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
@@ -37,7 +37,7 @@ export default function Survey() {
   const C = useTheme();
   const styles = useStyles(makeStyles);
   const { user } = useAuth();
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
 
   const [answers, setAnswers] = useState<Answers>({});
   const [other, setOther] = useState<Record<string, string>>({});

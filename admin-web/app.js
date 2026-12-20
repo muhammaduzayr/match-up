@@ -9,7 +9,8 @@ import {
   getDatabase, connectDatabaseEmulator, ref, get, set, update, remove, push, onValue,
   query, orderByKey, orderByChild, limitToLast,
 } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-database.js";
-import { SURVEY_QUESTIONS } from "./survey-questions.js";
+import { surveyPage } from "./survey.js";
+import { $, el, toast, act, button, tag, row, fill, card, segmented, when, entries, startTooltips } from "./ui.js";
 
 // ?emulator on localhost points at the local test emulators instead of the real project
 const emulator = location.hostname === "localhost" && location.search.includes("emulator");
@@ -34,75 +35,6 @@ if (emulator) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectDatabaseEmulator(db, "127.0.0.1", 9000);
 }
-
-// ---------- small helpers ----------
-const $ = (id) => document.getElementById(id);
-
-// Builds elements. Everything users typed goes in as text, never as HTML.
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === "onClick") node.addEventListener("click", v);
-    else if (v !== undefined && v !== null && v !== false) node[k] = v;
-  }
-  node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
-  return node;
-}
-
-let toastTimer;
-function toast(message) {
-  $("toast").textContent = message;
-  $("toast").hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").hidden = true), 4000);
-}
-
-// runs a change, keeping the button disabled and reporting the result
-async function act(button, done, change) {
-  button.disabled = true;
-  try {
-    await change();
-    toast(done);
-  } catch (e) {
-    console.error(e);
-    toast(
-      /permission/i.test(e.message)
-        ? "Not allowed. Check that the latest database rules are published."
-        : `Something went wrong: ${e.message}`
-    );
-  } finally {
-    button.disabled = false;
-  }
-}
-
-const button = (label, cls, onClick) => {
-  const b = el("button", { type: "button", className: cls, textContent: label });
-  b.addEventListener("click", () => onClick(b));
-  return b;
-};
-
-const row = (title, lines, actions = [], extra) =>
-  el("div", { className: "row" },
-    extra,
-    el("div", { className: "info" },
-      el("div", { className: "title" }, ...[].concat(title)),
-      ...lines.filter(Boolean).map((t) => el("p", { className: "meta", textContent: t }))
-    ),
-    el("div", { className: "actions" }, ...actions)
-  );
-
-const fill = (box, rows, emptyText) =>
-  box.replaceChildren(...(rows.length ? rows : [el("p", { className: "empty", textContent: emptyText })]));
-
-const card = (title, hint, ...children) =>
-  el("section", { className: "card" },
-    el("h2", { textContent: title }),
-    hint && el("p", { className: "hint", textContent: hint }),
-    ...children
-  );
-
-const when = (t) => (t ? new Date(t).toLocaleString() : "");
-const entries = (obj) => Object.entries(obj || {});
 
 // sends the same kind of alert the app shows on its Alerts screen
 const notify = (uid, title, body) =>
@@ -244,7 +176,9 @@ function approvalsPage(view) {
 function usersPage(view) {
   const search = el("input", { type: "search", placeholder: "Search by name, team or ML ID" });
   const box = el("div");
-  view.append(card("Users", "Banned users are signed out and can't post or change anything.", search, box));
+  const total = el("span", { className: "meta" });
+  search.setAttribute("aria-label", "Search users");
+  view.append(el("div", { className: "toolbar" }, search, total), card("", "", box));
 
   const ban = (b, user) => {
     const reason = prompt(`Ban ${user.name}? Type the reason (the user will see it):`);
@@ -280,15 +214,16 @@ function usersPage(view) {
   function draw() {
     const term = search.value.trim().toLowerCase();
     const found = users().filter((u) => !term || `${u.name} ${u.mlId} ${u.org}`.toLowerCase().includes(term));
+    total.textContent = found.length > 100 ? `Showing 100 of ${found.length}` : `${found.length} ${found.length === 1 ? "user" : "users"}`;
     fill(box,
       found.slice(0, 100).map((u) => {
         const banned = data.banned?.[u.uid];
         const adminRole = data.admins?.[u.uid]?.role;
         return row(
           [u.name,
-           u.org && el("span", { className: "tag", textContent: "ORGANISATION" }),
-           adminRole && el("span", { className: "tag", textContent: adminRole === "creator" ? "ADMIN" : "MPL ADMIN" }),
-           banned && el("span", { className: "tag bad", textContent: "BANNED" })],
+           u.org && tag("Organisation"),
+           adminRole && tag(adminRole === "creator" ? "Admin" : "MPL admin"),
+           banned && tag("Banned", true)],
           [u.org ? `Team: ${u.org}` : u.mlId ? `ML ID ${u.mlId}` : "No ML ID yet",
            banned && `Reason: ${banned.reason}`],
           // admins can't be banned from here
@@ -305,13 +240,10 @@ function usersPage(view) {
 
 // ---------- page: content ----------
 function contentPage(view) {
-  const boxes = { posts: el("div"), lobbies: el("div"), scrims: el("div"), tournaments: el("div") };
-  view.append(
-    card("Activity posts", "Newest first.", boxes.posts),
-    card("Matchmaking lobbies", "", boxes.lobbies),
-    card("Scrims", "", boxes.scrims),
-    card("Tournaments", "", boxes.tournaments)
-  );
+  const filter = el("div", { className: "toolbar" });
+  const box = el("div");
+  let showing = "posts";
+  view.append(filter, card("", "", box));
 
   const del = (what, changes) => (b) => {
     if (!confirm(`Delete this ${what}? This can't be undone.`)) return;
@@ -321,12 +253,15 @@ function contentPage(view) {
   };
 
   const list = (key, title, lines, what, paths, picture) =>
-    fill(boxes[key],
+    showing === key && fill(box,
       entries(data[key]).reverse().map(([id, item]) =>
         row(title(item), lines(item), [button("Delete", "danger", del(what, paths(id)))], picture?.(item))),
       "Nothing here.");
 
-  return () => {
+  return function draw() {
+    filter.replaceChildren(segmented("Content", [
+      ["posts", "Posts"], ["lobbies", "Lobbies"], ["scrims", "Scrims"], ["tournaments", "Tournaments"],
+    ].map(([key, label]) => [key, label, entries(data[key]).length]), showing, (v) => { showing = v; draw(); }));
     list("posts",
       (p) => p.authorName || "Unknown",
       (p) => [p.text || "(picture only)", when(p.createdAt)],
@@ -382,7 +317,7 @@ function newsPage(view) {
 
   const box = el("div");
   view.append(
-    card("Publish news", "Appears in the app under MLBB News.", form),
+    card("Publish news", "", form),
     card("Latest news", "", box)
   );
 
@@ -406,7 +341,7 @@ function metaPage(view) {
   const inputs = Object.fromEntries(ROLES.map(([key]) => [key, el("input", { placeholder: "Hero names, separated by commas" })]));
   const save = el("button", { type: "submit", className: "primary", textContent: "Save" });
   const form = el("form", { className: "form" }, ...ROLES.map(([key, label]) => el("label", {}, label, inputs[key])), save);
-  view.append(card("Today's meta heroes", "Shown on the app's Home screen.", form));
+  view.append(card("", "", form));
 
   let edited = false;
   form.addEventListener("input", () => (edited = true));
@@ -432,12 +367,10 @@ const RESULTS = { checked: "Screenshot checked", "no-match": "Not matched", clai
 const safeImage = (src) => (/^data:image\/jpeg;base64,/.test(src || "") ? src : null);
 
 function verificationsPage(view) {
-  const filter = el("div", { className: "actions" });
+  const filter = el("div", { className: "toolbar" });
   const box = el("div");
   let showing = "all";
-  view.append(card("ML ID checks",
-    "The latest screenshot each player uploaded. Compare the close-up with the ID they typed; remove the badge if it doesn't match or the screenshot looks edited.",
-    filter, box));
+  view.append(filter, card("", "", box));
 
   const removeBadge = (b, uid, s) => {
     if (!confirm(`Remove the ML ID badge from ${nameOf(uid)}?`)) return;
@@ -458,13 +391,11 @@ function verificationsPage(view) {
   };
 
   return function draw() {
-    filter.replaceChildren(
-      ...[["all", "All"], ["checked", "Checked"], ["problem", "Not matched"]].map(([value, label]) => {
-        const b = el("button", { type: "button", textContent: label, className: showing === value ? "primary" : "" });
-        b.addEventListener("click", () => { showing = value; draw(); });
-        return b;
-      })
-    );
+    const checked = entries(data.screens).filter(([, s]) => s.result === "checked").length;
+    const total = entries(data.screens).length;
+    filter.replaceChildren(segmented("Show",
+      [["all", "All", total], ["checked", "Checked", checked], ["problem", "Not matched", total - checked]],
+      showing, (v) => { showing = v; draw(); }));
     const list = entries(data.screens)
       .filter(([, s]) => showing === "all" || (showing === "checked") === (s.result === "checked"))
       .sort(([, a], [, b]) => (b.at || 0) - (a.at || 0));
@@ -479,7 +410,7 @@ function verificationsPage(view) {
         const read = s.detectedId ? `${s.detectedId} (${s.detectedServer || "?"})` : "nothing";
         const badgeOn = s.result === "checked" && data.profiles?.[uid]?.mlVerified === true;
         const r = row(
-          [nameOf(uid), el("span", { className: s.result === "checked" ? "tag" : "tag bad", textContent: (RESULTS[s.result] || s.result).toUpperCase() })],
+          [nameOf(uid), tag(RESULTS[s.result] || s.result, s.result !== "checked")],
           [`Typed ID ${s.mlId} (${s.serverId}) · read ${read}`, when(s.at)],
           [badgeOn && button("Remove badge", "danger", (b) => removeBadge(b, uid, s)),
            button("Delete screenshot", "", (b) => {
@@ -497,30 +428,28 @@ const FEEDBACK_TYPES = { bug: "Something broke", confusing: "Confusing", idea: "
 const newFeedback = () => entries(data.feedback).filter(([, f]) => f.status !== "done");
 
 function feedbackPage(view) {
-  const filter = el("div", { className: "actions" });
+  const filter = el("div", { className: "toolbar" });
   const box = el("div");
   let showing = "new";
-  view.append(card("Feedback from testers", "Sent from the app's Send feedback screen. Mark each one done once handled.", filter, box));
+  view.append(filter, card("", "", box));
 
   const setStatus = (b, id, status) =>
     act(b, status === "done" ? "Marked as done." : "Moved back to new.", () =>
       update(ref(db, `feedback/${id}`), { status }));
 
   return function draw() {
-    filter.replaceChildren(
-      ...[["new", "New"], ["done", "Done"], ["all", "All"]].map(([value, label]) => {
-        const b = el("button", { type: "button", textContent: label, className: showing === value ? "primary" : "" });
-        b.addEventListener("click", () => { showing = value; draw(); });
-        return b;
-      })
-    );
+    const total = entries(data.feedback).length;
+    const fresh = newFeedback().length;
+    filter.replaceChildren(segmented("Show",
+      [["new", "New", fresh], ["done", "Done", total - fresh], ["all", "All", total]],
+      showing, (v) => { showing = v; draw(); }));
     const list = entries(data.feedback)
       .filter(([, f]) => showing === "all" || (showing === "done") === (f.status === "done"))
       .sort(([, a], [, b]) => (b.createdAt || 0) - (a.createdAt || 0));
     fill(box,
       list.map(([id, f]) =>
         row(
-          [FEEDBACK_TYPES[f.type] || "Feedback", el("span", { className: f.type === "bug" ? "tag bad" : "tag", textContent: (f.name || "Unnamed").toUpperCase() })],
+          [f.name || "Unnamed", tag(FEEDBACK_TYPES[f.type] || "Feedback", f.type === "bug")],
           [f.text, [when(f.createdAt), f.screen && `from ${f.screen}`, f.device, f.appVersion && `v${f.appVersion}`].filter(Boolean).join(" · ")],
           [f.status === "done"
             ? button("Reopen", "", (b) => setStatus(b, id, "new"))
@@ -532,111 +461,54 @@ function feedbackPage(view) {
   };
 }
 
-// ---------- page: survey ----------
-// "storeClient" is how Expo reports Expo Go
-const runtimeLabel = (r) => (r === "storeClient" ? "Expo Go" : r ? "installed app" : "");
-
-// one readable line per answer; grids give one line per statement
-function answerLines(answers = {}) {
-  const lines = [];
-  for (const q of SURVEY_QUESTIONS) {
-    const a = answers[q.id];
-    if (a === undefined) continue;
-    if (q.rows) q.rows.forEach((r, i) => a[`r${i}`] && lines.push(`${q.title} · ${r}: ${a[`r${i}`]}`));
-    else lines.push(`${q.title}: ${Array.isArray(a) ? a.join("; ") : typeof a === "object" ? Object.values(a).join("; ") : a}`);
-  }
-  return lines;
-}
-
-function surveyCsv(list) {
-  const head = ["Name", "User ID", "Sent", "Device", "App version", "Installed as", "Survey version"];
-  const cols = [];
-  for (const q of SURVEY_QUESTIONS) {
-    if (q.rows) q.rows.forEach((r, i) => cols.push([`${q.id} ${q.title}: ${r}`, (a) => a?.[q.id]?.[`r${i}`]]));
-    else cols.push([`${q.id} ${q.title}`, (a) => {
-      const v = a?.[q.id];
-      return Array.isArray(v) ? v.join("; ") : v && typeof v === "object" ? Object.values(v).join("; ") : v;
-    }]);
-  }
-  const cell = (v) => {
-    const t = v === undefined || v === null ? "" : String(v);
-    // a leading = + - @ would run as a formula in a spreadsheet
-    const safe = /^[=+\-@]/.test(t) ? `'${t}` : t;
-    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-  };
-  const rows = list.map(([uid, r]) => [
-    r.name, uid, r.updatedAt ? new Date(r.updatedAt).toISOString() : "", r.device, r.appVersion,
-    runtimeLabel(r.runtime), r.surveyVersion, ...cols.map(([, get]) => get(r.answers)),
-  ]);
-  return [[...head, ...cols.map(([h]) => h)], ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
-}
-
-function surveyPage(view) {
-  const tools = el("div", { className: "actions" });
-  const box = el("div");
-  view.append(card("Tester survey", "Answers from the app's tester survey (Send feedback, then Take the tester survey). One response per tester; testers can change theirs later.", tools, box));
-
-  return function draw() {
-    const list = entries(data.survey).sort(([, a], [, b]) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    tools.replaceChildren(
-      el("p", { className: "meta", textContent: `${list.length} ${list.length === 1 ? "response" : "responses"}` }),
-      button("Download CSV", "primary", () => {
-        const blob = new Blob(["\ufeff" + surveyCsv(list)], { type: "text/csv;charset=utf-8" });
-        const a = el("a", { href: URL.createObjectURL(blob), download: `match-up-survey-${new Date().toISOString().slice(0, 10)}.csv` });
-        a.click();
-        URL.revokeObjectURL(a.href);
-      })
-    );
-    fill(box,
-      list.map(([uid, r]) => {
-        const details = el("details", {},
-          el("summary", { textContent: "Answers" }),
-          ...answerLines(r.answers).map((t) => el("p", { className: "meta", textContent: t })));
-        const item = row(
-          [r.name || "Unnamed", el("span", { className: "tag", textContent: r.surveyVersion || "" })],
-          [[when(r.updatedAt), r.device, r.appVersion && `v${r.appVersion}`, runtimeLabel(r.runtime)].filter(Boolean).join(" · ")],
-          [button("Delete", "danger", (b) => {
-            if (confirm("Delete this survey response?")) act(b, "Deleted.", () => remove(ref(db, `surveyResponses/${uid}`)));
-          })]);
-        item.querySelector(".info").append(details);
-        return item;
-      }),
-      "No survey answers yet.");
-  };
-}
+// ---------- page: survey (survey.js) ----------
+const deleteResponse = (b, uid) => {
+  if (confirm("Delete this survey response?")) act(b, "Deleted.", () => remove(ref(db, `surveyResponses/${uid}`)));
+};
 
 // ---------- tabs ----------
 const TABS = [
-  { id: "approve", label: "To approve", page: approvalsPage, creatorOnly: true, count: () => pendingOrgs().length + ownerRequests().length },
-  { id: "users", label: "Users", page: usersPage, creatorOnly: true },
-  { id: "content", label: "Content", page: contentPage, creatorOnly: true },
-  { id: "verify", label: "Verifications", page: verificationsPage, creatorOnly: true, count: () => entries(data.screens).filter(([, s]) => s.result !== "checked").length },
-  { id: "feedback", label: "Feedback", page: feedbackPage, creatorOnly: true, count: () => newFeedback().length },
-  { id: "survey", label: "Survey", page: surveyPage, creatorOnly: true },
-  { id: "news", label: "News", page: newsPage },
-  { id: "meta", label: "Meta heroes", page: metaPage },
+  { id: "approve", group: "Review", label: "To approve", hint: "Organisations and ML account owners waiting for your decision.", page: approvalsPage, creatorOnly: true, count: () => pendingOrgs().length + ownerRequests().length },
+  { id: "verify", group: "Review", label: "Verifications", hint: "The latest screenshot each player uploaded. Compare the close-up with the ID they typed. Remove the badge if it doesn't match or the screenshot looks edited.", page: verificationsPage, creatorOnly: true, count: () => entries(data.screens).filter(([, s]) => s.result !== "checked").length },
+  { id: "feedback", group: "Testing", label: "Feedback", hint: "Messages from the app's Send feedback screen. Mark each one done once handled.", page: feedbackPage, creatorOnly: true, count: () => newFeedback().length },
+  { id: "survey", group: "Testing", label: "Survey", hint: "What testers answered in the app's tester survey. Each tester has one response and can change it later.", page: (view) => surveyPage(view, () => data.survey, deleteResponse), creatorOnly: true },
+  { id: "users", group: "Community", label: "Users", hint: "Banned users are signed out and can't post or change anything.", page: usersPage, creatorOnly: true },
+  { id: "content", group: "Community", label: "Content", hint: "Delete anything that breaks the rules. Newest first.", page: contentPage, creatorOnly: true },
+  { id: "news", group: "Publish", label: "News", hint: "Appears in the app under MLBB News.", page: newsPage },
+  { id: "meta", group: "Publish", label: "Meta heroes", hint: "Today's meta heroes, shown on the app's Home screen.", page: metaPage },
 ];
 const allowedTabs = () => TABS.filter((t) => role === "creator" || !t.creatorOnly);
 
 function drawTabs() {
+  const groups = [...new Set(allowedTabs().map((t) => t.group))];
   $("tabs").replaceChildren(
-    ...allowedTabs().map((t) => {
-      const b = el("button", { type: "button", textContent: t.label, onClick: () => openTab(t.id) });
-      if (t.id === currentTab) b.setAttribute("aria-current", "page");
-      const n = t.count?.();
-      if (n) b.append(el("span", { className: "badge", textContent: String(n) }));
-      return b;
-    })
+    ...groups.map((group) =>
+      el("div", { className: "nav-group" },
+        el("div", { className: "nav-title", textContent: group }),
+        ...allowedTabs().filter((t) => t.group === group).map((t) => {
+          const b = el("button", { type: "button", onClick: () => openTab(t.id) }, t.label);
+          if (t.id === currentTab) b.setAttribute("aria-current", "page");
+          const n = t.count?.();
+          if (n) b.append(el("span", { className: "badge", textContent: String(n) }));
+          return b;
+        })))
   );
 }
 
 function openTab(id) {
   currentTab = id;
+  // kept in the address, so refreshing the page stays on the same tab
+  history.replaceState(null, "", `#${id}`);
+  const tab = TABS.find((t) => t.id === id);
   const view = $("view");
-  view.replaceChildren();
-  refreshView = TABS.find((t) => t.id === id).page(view);
+  view.replaceChildren(
+    el("div", { className: "page-head" },
+      el("h1", { textContent: tab.label }),
+      el("p", { className: "hint", textContent: tab.hint })));
+  refreshView = tab.page(view);
   refreshView();
   drawTabs();
+  scrollTo(0, 0);
 }
 
 // ---------- sign in ----------
@@ -675,7 +547,8 @@ onAuthStateChanged(auth, async (user) => {
   $("app").hidden = false;
   $("who").textContent = `${user.email} · ${role === "creator" ? "Admin" : "MPL admin"}`;
   startWatching();
-  openTab(allowedTabs()[0].id);
+  const wanted = location.hash.slice(1);
+  openTab((allowedTabs().find((t) => t.id === wanted) || allowedTabs()[0]).id);
 });
 
 $("loginForm").addEventListener("submit", async (e) => {
@@ -699,3 +572,5 @@ $("loginForm").addEventListener("submit", async (e) => {
 });
 
 $("logout").addEventListener("click", () => signOut(auth));
+
+startTooltips();

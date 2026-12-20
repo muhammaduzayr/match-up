@@ -11,6 +11,74 @@ Last updated: 2026-12-20
 - The screenshot server needs a Firebase service account key at `server/serviceAccountKey.json` (ignored by git) to save ML ID verification. Without it, `/verifyMlId` answers "verification is not set up".
 - News sync: `cd tools/mlbb-news-sync && node sync-mlbb-news.js --dry-run` prints what it would write without touching Firebase.
 
+## Terminal commands
+For the VS Code terminal (PowerShell). Each block starts from the project folder: `cd C:\Users\User\Desktop\match-up`. Press Ctrl+C to stop anything that keeps running.
+
+### Start things
+| What | Command | Then |
+|---|---|---|
+| App | `npx expo start` | Scan the QR code in Expo Go (same Wi-Fi) |
+| App, for testers on another network | `npx expo start --tunnel` | Send them the QR code; keep it running |
+| App, when it shows old code | `npx expo start -c` | Clears the cache first |
+| Admin website | `npm run admin` | Open http://localhost:5500 |
+
+Screenshot server on this PC (port 3000). Only needed when testing server changes; the live one is on Render.
+```powershell
+cd server
+npm start
+```
+
+### Send changes to testers
+Update without a new APK (JavaScript, screen or picture changes):
+```powershell
+npx eas-cli update --channel preview --platform android --message "what changed"
+```
+New APK (native package added or app version changed, about 20 minutes):
+```powershell
+npx eas-cli build --platform android --profile preview
+```
+See past builds and their links:
+```powershell
+npx eas-cli build:list --platform android
+```
+Sign in to Expo, if it asks:
+```powershell
+npx eas-cli login --device
+```
+
+### News sync
+It runs by itself on GitHub every 6 hours. Test run, changes nothing:
+```powershell
+cd tools/mlbb-news-sync
+node sync-mlbb-news.js --dry-run
+```
+Real run, **writes to the live database**:
+```powershell
+cd tools/mlbb-news-sync
+$env:FIREBASE_SERVICE_ACCOUNT = Get-Content ../../server/serviceAccountKey.json -Raw
+$env:FIREBASE_DB_URL = "https://match-up-467bd-default-rtdb.asia-southeast1.firebasedatabase.app"
+node sync-mlbb-news.js
+```
+
+### MPL MY teams
+Already imported on 2026-12-06. To read the site again and preview, without creating anything:
+```powershell
+cd tools/mpl-my-teams
+node scrape-teams.js
+node seed-orgs.js
+```
+`scrape-teams.js` overwrites `teams.json`. `node seed-orgs.js --write` creates the accounts in the live database and needs the same two `$env:` lines as the news sync.
+
+### Install and check
+| What | Command |
+|---|---|
+| Install app packages (after a fresh download or package change) | `npm install` |
+| Install a package for the app | `npx expo install package-name` |
+| Check the Expo setup | `npx expo-doctor` |
+| Check the Node version | `node -v` |
+
+`server`, `tools/mlbb-news-sync` and `tools/mpl-my-teams` have their own packages: `cd` into the folder, then `npm install`.
+
 ## Design
 - "Tactical HUD" look with light and dark mode. Mockups: https://claude.ai/artifact/GbQ9TQ5MQavtzaf2qMNmAX
 - Colours, gradients and fonts are all in `theme/index.tsx`. Screens get them with `useTheme()` and `useStyles(makeStyles)`.

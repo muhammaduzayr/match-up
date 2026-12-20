@@ -208,6 +208,7 @@ None known from the 2026-11-02 list. Everything below was fixed on 2026-11-28 bu
   - Admin website, Meta heroes: saving your own list (`mode: "manual"`) stops the automatic one until "Use the automatic list" is pressed.
   - Heroes without a picture in `assets/hero-icons` (Hirara, Marcel, Sora, Vale, Dori) load theirs from mlbbdex.com.
 - 2026-12-20: `eas update` does not read `.env`, so updates published before the meta heroes one pointed ML ID checks at `localhost`. Installed apps now always fall back to the Render server (`utils/screenshotServer.ts`).
+- 2026-12-20: "Update ready, tap to restart" message (`components/UpdateBanner.tsx`) once a new version has downloaded, so nobody has to close and reopen the app. Installed apps also look for updates when someone comes back to the app, at most every 10 minutes. It never shows in Expo Go. Phones need one last close and reopen to get the version that has it.
 
 ## Still to improve
 - Email verification is sent but not required.

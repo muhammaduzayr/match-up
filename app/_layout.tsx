@@ -18,6 +18,7 @@ import {
 } from "@expo-google-fonts/barlow-condensed";
 import { ThemeProvider, useTheme } from "../theme";
 import { ScreenBackground } from "../components/ui/ScreenBackground";
+import { UpdateBanner } from "../components/UpdateBanner";
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -150,6 +151,7 @@ function AppStack() {
           <Stack.Screen name="admin/index" />
         </Stack>
       </AuthGate>
+      <UpdateBanner />
     </AuthProvider>
   );
 }
